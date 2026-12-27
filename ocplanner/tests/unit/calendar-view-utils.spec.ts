@@ -67,11 +67,10 @@ describe('isBirthdayEvent', () => {
 })
 
 describe('STACK_THRESHOLD', () => {
-  it('collapses overlaps of two events into the stack on every width', () => {
-    // Two overlapping events used to split the day into narrow side-by-side
-    // columns on desktop (threshold 3); now they get the same "+N" block as
-    // denser clusters, on narrow and wide viewports alike.
-    expect(STACK_THRESHOLD).toBe(2)
+  it('keeps two overlapping events side by side so each stays draggable', () => {
+    // With slotEventOverlap=false the pair splits the day column evenly;
+    // collapsing it would hide both behind a non-draggable "+1" block.
+    expect(STACK_THRESHOLD).toBe(3)
   })
 })
 
@@ -266,7 +265,7 @@ describe('eventBlockHtml (eventContent hook)', () => {
 })
 
 describe('toEcEvents with the stack threshold', () => {
-  it('collapses two overlapping events into the "+N" stack (regression: side-by-side columns)', () => {
+  it('keeps two overlapping events side by side instead of collapsing them', () => {
     const { events, clusters } = toEcEvents(
       [
         ev('a', '2026-11-24 09:00', '2026-11-24 10:00'),
@@ -274,10 +273,24 @@ describe('toEcEvents with the stack threshold', () => {
       ],
       { calendars, visible: new Set(['cal-1']), threshold: STACK_THRESHOLD }
     )
+    expect(events.map((e) => e.id)).toEqual(['a', 'b'])
+    expect(events.every((e) => e.editable !== false)).toBe(true)
+    expect(clusters.size).toBe(0)
+  })
+
+  it('collapses three overlapping events into the "+N" stack', () => {
+    const { events, clusters } = toEcEvents(
+      [
+        ev('a', '2026-11-24 09:00', '2026-11-24 10:00'),
+        ev('b', '2026-11-24 09:30', '2026-11-24 10:30'),
+        ev('c', '2026-11-24 09:45', '2026-11-24 10:15')
+      ],
+      { calendars, visible: new Set(['cal-1']), threshold: STACK_THRESHOLD }
+    )
     expect(events).toHaveLength(1)
     expect(events[0].id).toMatch(/^stack:/)
-    expect(events[0].title).toBe('Event a +1')
-    expect(clusters.get(events[0].id)?.map((e) => e.id)).toEqual(['a', 'b'])
+    expect(events[0].title).toBe('Event a +2')
+    expect(clusters.get(events[0].id)?.map((e) => e.id)).toEqual(['a', 'b', 'c'])
   })
 })
 

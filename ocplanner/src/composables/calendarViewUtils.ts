@@ -30,11 +30,12 @@ export interface EcEvent {
 
 /**
  * Overlapping timed events collapse into a "+N" stack from this many events
- * on, on every viewport width: two events side by side split the day column
- * into slivers whose titles truncate to "Nachbere…", while the stack block
- * keeps the full column width and lists the events in a popover.
+ * on. Two events must stay side by side (threshold 3): slotEventOverlap is
+ * false so they split the day column evenly, and each block stays draggable.
+ * Collapsing a pair hides both behind a synthetic non-draggable "+1" block,
+ * which blocks the duplicate-then-drag workflow.
  */
-export const STACK_THRESHOLD = 2
+export const STACK_THRESHOLD = 3
 
 export function getCalendarColor(calendars: CalendarCollection[], calendarUrl: string): string {
   return calendars.find((c) => c.url === calendarUrl)?.color || DEFAULT_CALENDAR_COLOR

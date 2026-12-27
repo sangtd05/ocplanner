@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-27
+
+### Fixed
+
+- Two overlapping timed events now render side by side and stay draggable, so a duplicated event can be dragged to another time; only three or more overlapping events collapse into the "+N" stack.
+
 ## [1.9.0] - 2026-12-27
 
 ### Added
