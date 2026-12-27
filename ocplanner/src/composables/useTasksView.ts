@@ -87,6 +87,7 @@ export interface TasksViewState {
   showDialog: Ref<boolean>
   editMode: Ref<boolean>
   editingTask: Ref<Task | null>
+  createStatus: Ref<TaskStatus>
   visibleTasks: Ref<Task[]>
   groups: Ref<TaskGroup[]>
   defaultTaskCalendarUrl: Ref<string>
@@ -101,7 +102,7 @@ export interface TasksViewState {
   toggleComplete: (task: Task) => Promise<void>
   moveTask: (task: Task, status: TaskStatus) => Promise<boolean>
   loadMoreCompleted: () => Promise<void>
-  openCreateDialog: () => void
+  openCreateDialog: (status?: TaskStatus) => void
   openEditDialog: (task: Task) => void
   closeDialog: () => void
   saveTask: (fields: {
@@ -174,6 +175,7 @@ export function useTasksView(): TasksViewState {
   const showDialog = ref(false)
   const editMode = ref(false)
   const editingTask = ref<Task | null>(null)
+  const createStatus = ref<TaskStatus>('NEEDS-ACTION')
 
   function setViewMode(mode: TaskViewMode) {
     viewMode.value = mode
@@ -361,9 +363,10 @@ export function useTasksView(): TasksViewState {
     return false
   }
 
-  function openCreateDialog() {
+  function openCreateDialog(status: TaskStatus = 'NEEDS-ACTION') {
     editMode.value = false
     editingTask.value = null
+    createStatus.value = status
     showDialog.value = true
   }
 
@@ -517,6 +520,7 @@ export function useTasksView(): TasksViewState {
     showDialog,
     editMode,
     editingTask,
+    createStatus,
     visibleTasks,
     groups,
     defaultTaskCalendarUrl,

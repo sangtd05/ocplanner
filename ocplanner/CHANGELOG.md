@@ -7,6 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-27
+
+### Added
+
+- Duplicate action in the event dialog creates a copy of the event in the same calendar; duplicating an occurrence of a recurring event creates a standalone event for that occurrence.
+- Each Kanban column header has a button to create a new task directly in that column's status.
+
 ## [1.8.1] - 2026-12-26
 
 ### Changed

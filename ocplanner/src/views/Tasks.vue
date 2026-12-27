@@ -11,7 +11,7 @@
           <oc-button
             appearance="filled"
             :disabled="calendars.length === 0"
-            @click="openCreateDialog"
+            @click="openCreateDialog()"
           >
             <oc-icon name="add" size="small" />
             <span>{{ $gettext('New task') }}</span>
@@ -188,6 +188,15 @@
             <header class="kanban-column-header">
               <span class="kanban-column-title">{{ column.label }}</span>
               <span class="task-group-count">{{ column.tasks.length }}</span>
+              <button
+                type="button"
+                class="kanban-add"
+                :aria-label="$gettext('New task')"
+                :title="$gettext('New task')"
+                @click="openCreateDialog(column.status)"
+              >
+                <oc-icon name="add" size="small" />
+              </button>
             </header>
 
             <div class="kanban-column-body">
@@ -280,6 +289,7 @@
       :task="editingTask"
       :calendars="calendars"
       :default-calendar-url="defaultTaskCalendarUrl"
+      :default-status="createStatus"
       @close="closeDialog"
       @save="saveTask"
       @delete="onDeleteFromDialog"
@@ -324,6 +334,7 @@ const {
   showDialog,
   editMode,
   editingTask,
+  createStatus,
   visibleTasks,
   groups,
   defaultTaskCalendarUrl,
@@ -630,6 +641,29 @@ onMounted(loadInitial)
   text-transform: uppercase;
   letter-spacing: 0.03em;
   color: var(--oc-role-on-surface-variant, #40484c);
+}
+.kanban-add {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--oc-role-on-surface-variant, #40484c);
+  cursor: pointer;
+}
+.kanban-add:hover,
+.kanban-add:focus-visible {
+  background: var(--oc-role-surface-container-lowest, #ffffff);
+  color: var(--oc-role-on-surface, #191c1d);
+}
+.kanban-add:focus-visible {
+  outline: 2px solid var(--oc-role-secondary, #20434f);
+  outline-offset: 2px;
 }
 .kanban-column-body {
   flex: 1;

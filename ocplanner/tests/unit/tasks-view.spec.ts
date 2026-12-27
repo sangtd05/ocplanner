@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
 
 const messages: string[] = []
@@ -177,7 +178,21 @@ function mountView(): VueWrapper {
         'oc-icon': true,
         'oc-spinner': true,
         'oc-button': true,
-        'oc-text-input': true,
+        'oc-text-input': defineComponent({
+          name: 'OcTextInput',
+          props: { modelValue: { type: String, default: '' } },
+          emits: ['update:modelValue'],
+          setup(props, { emit }) {
+            return () =>
+              h('input', {
+                type: 'text',
+                class: 'oc-text-input-stub',
+                value: props.modelValue,
+                onInput: (e: Event) =>
+                  emit('update:modelValue', (e.target as HTMLInputElement).value)
+              })
+          }
+        }),
         'oc-textarea': true
       }
     }
@@ -307,6 +322,68 @@ describe('Tasks view', () => {
     expect(dialog.attributes('aria-modal')).toBe('true')
     expect(dialog.attributes('aria-labelledby')).toBe('task-dialog-title')
     expect(view.find('#task-dialog-title').text()).toBe('Edit task')
+  })
+
+  it('adds a task from a Kanban column header with that column status', async () => {
+    const calls = stubFetch()
+    const view = await mountLoaded()
+
+    const kanbanButton = view
+      .findAll('.view-switch .filter-chip')
+      .find((b) => b.text() === 'Kanban')!
+    await kanbanButton.trigger('click')
+    await vi.waitFor(() => expect(view.findAll('.kanban-column')).toHaveLength(4), {
+      timeout: 10_000
+    })
+
+    for (const column of view.findAll('.kanban-column')) {
+      const add = column.find('.kanban-column-header .kanban-add')
+      expect(add.exists()).toBe(true)
+      expect(add.attributes('aria-label')).toBe('New task')
+    }
+
+    await view.find('.kanban-column[data-status="IN-PROCESS"] .kanban-add').trigger('click')
+    await vi.waitFor(() => expect(view.find('#task-status').exists()).toBe(true), {
+      timeout: 10_000
+    })
+    expect(view.find('#task-dialog-title').text()).toBe('New task')
+    expect((view.find('#task-status').element as HTMLSelectElement).value).toBe('IN-PROCESS')
+
+    await view.find('.oc-text-input-stub').setValue('Follow up in column')
+    await view.find('form.modal-form').trigger('submit')
+
+    await vi.waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1), {
+      timeout: 10_000
+    })
+    const put = calls.find((c) => c.method === 'PUT')!
+    expect(put.body).toContain('SUMMARY:Follow up in column')
+    expect(put.body).toContain('STATUS:IN-PROCESS')
+    expect(put.body).toContain('PERCENT-COMPLETE:50')
+  })
+
+  it('clears the Kanban column status for the toolbar New task button', async () => {
+    stubFetch()
+    const view = await mountLoaded()
+
+    const kanbanButton = view
+      .findAll('.view-switch .filter-chip')
+      .find((b) => b.text() === 'Kanban')!
+    await kanbanButton.trigger('click')
+    await vi.waitFor(() => expect(view.findAll('.kanban-column')).toHaveLength(4), {
+      timeout: 10_000
+    })
+    await view.find('.kanban-column[data-status="IN-PROCESS"] .kanban-add').trigger('click')
+    await vi.waitFor(() => expect(view.find('#task-status').exists()).toBe(true), {
+      timeout: 10_000
+    })
+    await view.find('.task-drawer-close').trigger('click')
+
+    const toolbarNewTask = view.find('.toolbar-actions').element.firstElementChild!
+    toolbarNewTask.dispatchEvent(new Event('click'))
+    await vi.waitFor(() => expect(view.find('#task-status').exists()).toBe(true), {
+      timeout: 10_000
+    })
+    expect((view.find('#task-status').element as HTMLSelectElement).value).toBe('NEEDS-ACTION')
   })
 
   it('asks for confirmation before deleting', async () => {

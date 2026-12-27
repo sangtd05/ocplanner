@@ -1635,6 +1635,10 @@ msgstr ".vcf importieren"
 msgid "Export .vcf"
 msgstr ".vcf exportieren"
 
+#: src/components/calendar/EventDialog.vue:215
+msgid "Duplicate"
+msgstr "Duplizieren"
+
 #: src/components/tools/ContactsToolsCard.vue:54
 msgid "Duplicate contacts"
 msgstr "Doppelte Kontakte"
@@ -1912,6 +1916,10 @@ msgstr "Möchten Sie diesen Termin wirklich löschen?"
 #: src/composables/useEventActions.ts:346
 msgid "Event deleted"
 msgstr "Termin gelöscht"
+
+#: src/composables/useEventActions.ts:347
+msgid "Event duplicated"
+msgstr "Termin dupliziert"
 
 #: src/composables/useEventActions.ts:350
 msgid "Failed to delete event"

@@ -246,6 +246,48 @@ describe('EventDialog preview mode', () => {
     expect(q<HTMLButtonElement>('.modal-panel button[type="submit"]').disabled).toBe(false)
   })
 
+  it('offers Duplicate and emits the current fields', async () => {
+    const dialog = mountDialog({ event: existingEvent })
+
+    const duplicateBtn = qa<HTMLButtonElement>('.modal-panel button').find(
+      (b) => b.textContent?.trim() === 'Duplicate'
+    )
+    expect(duplicateBtn).toBeTruthy()
+
+    duplicateBtn!.click()
+    await wrapper!.vm.$nextTick()
+
+    const emitted = dialog.emitted('duplicate') as unknown[][]
+    expect(emitted).toHaveLength(1)
+    expect(emitted[0][0]).toMatchObject({
+      title: 'Standup',
+      start: '2026-06-07 09:00',
+      end: '2026-06-07 09:30',
+      description: 'Daily sync',
+      location: 'Room 1',
+      isAllDay: false,
+      calendarUrl: 'cal-1',
+      reminders: [15]
+    })
+  })
+
+  it('keeps Duplicate in edit mode', async () => {
+    const dialog = mountDialog({ event: existingEvent })
+    const editBtn = qa<HTMLButtonElement>('.modal-panel button').find(
+      (b) => b.textContent?.trim() === 'Edit'
+    )!
+    editBtn.click()
+    await wrapper!.vm.$nextTick()
+
+    const duplicateBtn = qa<HTMLButtonElement>('.modal-panel button').find(
+      (b) => b.textContent?.trim() === 'Duplicate'
+    )
+    expect(duplicateBtn).toBeTruthy()
+    duplicateBtn!.click()
+    await wrapper!.vm.$nextTick()
+    expect(dialog.emitted('duplicate')).toHaveLength(1)
+  })
+
   it('shows the reminder and location of the stored event', () => {
     mountDialog({ event: existingEvent })
     // Repeat selector + one reminder row; the reminder keeps its stored value.

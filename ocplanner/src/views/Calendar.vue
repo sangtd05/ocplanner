@@ -67,6 +67,7 @@
         :defaults="eventDefaults"
         @close="closeDialog"
         @save="onSaveEvent"
+        @duplicate="duplicateEvent"
         @delete="onDeleteEvent"
       />
 
@@ -398,6 +399,7 @@ const {
   cancelMove,
   confirmMove,
   onSaveEvent,
+  duplicateEvent,
   onDeleteEvent
 } = actions
 </script>

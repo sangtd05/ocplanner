@@ -324,6 +324,33 @@ export function useEventActions(opts: UseEventActionsOptions) {
     if (closeAfterSave) closeDialog()
   }
 
+  async function duplicateEvent(payload: EventSavePayload) {
+    const source = editingEvent.value
+    const calUrl = payload.calendarUrl || source?.calendarId || opts.calendars.value[0]?.url
+    if (!calUrl) return
+    const created = await createEvent(calUrl, {
+      id: crypto.randomUUID(),
+      title: payload.title,
+      start: payload.start,
+      end: payload.end,
+      description: payload.description,
+      location: payload.location,
+      rrule: source?.recurringEventId ? undefined : payload.rrule,
+      reminders: payload.reminders
+    })
+    if (!created) {
+      showErrorMessage({
+        title: mapDavError(opts.error.value, $gettext) ?? $gettext('Failed to create event')
+      })
+      return
+    }
+    showMessage({ title: $gettext('Event duplicated') })
+    refreshReminders()
+    await opts.refresh()
+    await opts.markSynced([calUrl])
+    closeDialog()
+  }
+
   async function onDeleteEvent() {
     if (!editingEvent.value) return
     const ev = editingEvent.value
@@ -375,6 +402,7 @@ export function useEventActions(opts: UseEventActionsOptions) {
     cancelMove,
     confirmMove,
     onSaveEvent,
+    duplicateEvent,
     onDeleteEvent
   }
 }

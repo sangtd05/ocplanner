@@ -211,6 +211,9 @@
               <oc-button appearance="outline" class="delete-btn" @click.prevent="emit('delete')">
                 {{ $gettext('Delete') }}
               </oc-button>
+              <oc-button appearance="outline" class="duplicate-btn" @click.prevent="onDuplicate">
+                {{ $gettext('Duplicate') }}
+              </oc-button>
               <div class="spacer" />
               <oc-button appearance="filled" @click.prevent="preview = false">
                 {{ $gettext('Edit') }}
@@ -224,6 +227,14 @@
                 @click.prevent="emit('delete')"
               >
                 {{ $gettext('Delete') }}
+              </oc-button>
+              <oc-button
+                v-if="editing"
+                appearance="outline"
+                class="duplicate-btn"
+                @click.prevent="onDuplicate"
+              >
+                {{ $gettext('Duplicate') }}
               </oc-button>
               <div class="spacer" />
               <oc-button appearance="outline" @click.prevent="emit('close')">
@@ -292,6 +303,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
   save: [payload: EventSavePayload]
+  duplicate: [payload: EventSavePayload]
   delete: []
 }>()
 
@@ -361,6 +373,10 @@ function onSubmit() {
   if (endBeforeStart.value) return
   if (!eventForm.title.trim()) return
   emit('save', toSavePayload())
+}
+
+function onDuplicate() {
+  emit('duplicate', toSavePayload())
 }
 </script>
 

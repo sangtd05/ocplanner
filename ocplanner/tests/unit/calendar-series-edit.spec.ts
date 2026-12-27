@@ -205,7 +205,7 @@ const EventDialogStub = defineComponent({
     calendars: { type: Array, default: (): unknown[] => [] },
     defaults: { type: Object, default: null }
   },
-  emits: ['save', 'close', 'delete'],
+  emits: ['save', 'close', 'duplicate', 'delete'],
   setup(props) {
     return () =>
       h('div', {
@@ -420,6 +420,33 @@ describe('saving an occurrence with scope "entire series"', () => {
     expect(body).toMatch(new RegExp(`DTSTART[^:]*:${occ.start.slice(0, 10).replace(/-/g, '')}T10`))
     // … while the master keeps its original DTSTART (history preserved).
     expect(body).toMatch(/DTSTART[^:]*:20260105T090000/)
+  })
+
+  it('duplicating an occurrence writes a standalone event without RRULE', async () => {
+    const calls = stubFetch()
+    await mountCalendar()
+    const occ = occurrence()
+
+    await clickGridEvent(occ.id)
+    wrapper!.findComponent(EventDialogStub).vm.$emit('duplicate', {
+      title: 'Weekly sync',
+      start: occ.start,
+      end: shifted(occ.start, 1),
+      isAllDay: false,
+      rrule: 'FREQ=WEEKLY',
+      reminders: [],
+      calendarUrl: CAL_PERSONAL
+    })
+
+    await vi.waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true), {
+      timeout: 10_000
+    })
+    const put = calls.filter((c) => c.method === 'PUT').pop()!
+    expect(put.url).not.toContain('series-1.ics')
+    expect(put.body).toContain('SUMMARY:Weekly sync')
+    expect(put.body).not.toContain('RRULE')
+    expect(put.body).not.toContain('RECURRENCE-ID')
+    expect(put.body).toContain(`UID:`)
   })
 })
 

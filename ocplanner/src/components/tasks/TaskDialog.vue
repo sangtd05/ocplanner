@@ -151,6 +151,7 @@ const props = defineProps<{
   task: Task | null
   calendars: CalendarCollection[]
   defaultCalendarUrl: string
+  defaultStatus?: TaskStatus
 }>()
 
 const emit = defineEmits<{
@@ -208,7 +209,7 @@ function resetForm() {
     dueDate: '',
     dueTime: '',
     priorityLevel: 'none',
-    status: 'NEEDS-ACTION',
+    status: props.defaultStatus || 'NEEDS-ACTION',
     calendarUrl: props.defaultCalendarUrl || props.calendars[0]?.url || ''
   }
 }
@@ -231,7 +232,7 @@ const isDirty = computed(() => JSON.stringify(currentFields()) !== initialSnapsh
 
 /** Fill the form when the dialog opens (create: defaults; edit: from the task). */
 watch(
-  () => [props.open, props.task] as const,
+  () => [props.open, props.task, props.defaultStatus] as const,
   () => {
     if (!props.open) return
     const task = props.task

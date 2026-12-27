@@ -1632,6 +1632,10 @@ msgstr ""
 msgid "Export .vcf"
 msgstr ""
 
+#: src/components/calendar/EventDialog.vue:215
+msgid "Duplicate"
+msgstr ""
+
 #: src/components/tools/ContactsToolsCard.vue:54
 msgid "Duplicate contacts"
 msgstr ""
@@ -1892,6 +1896,10 @@ msgstr ""
 
 #: src/composables/useEventActions.ts:346
 msgid "Event deleted"
+msgstr ""
+
+#: src/composables/useEventActions.ts:347
+msgid "Event duplicated"
 msgstr ""
 
 #: src/composables/useEventActions.ts:350

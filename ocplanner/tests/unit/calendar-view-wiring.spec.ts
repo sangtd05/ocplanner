@@ -208,7 +208,7 @@ const EventDialogStub = defineComponent({
     defaults: { type: Object, default: null },
     calendars: { type: Array, default: (): unknown[] => [] }
   },
-  emits: ['save', 'close', 'delete'],
+  emits: ['save', 'close', 'duplicate', 'delete'],
   setup(props) {
     return () =>
       h('div', {
@@ -606,6 +606,35 @@ describe('Calendar writing paths', () => {
       timeout: 10_000
     })
     await vi.waitFor(() => expect(refreshReminders).toHaveBeenCalled(), { timeout: 10_000 })
+  })
+
+  it('duplicates an event as a new resource and closes the dialog', async () => {
+    const calls = stubFetch()
+    routeState.query = { open: `${CAL_PERSONAL}meeting-1.ics` }
+    const view = await mountCalendar()
+
+    view.findComponent(EventDialogStub).vm.$emit('duplicate', {
+      title: 'Board meeting',
+      start: '2026-06-07',
+      end: '2026-06-08',
+      isAllDay: true,
+      reminders: [],
+      calendarUrl: CAL_PERSONAL
+    })
+
+    await vi.waitFor(() => expect(calls.some((call) => call.method === 'PUT')).toBe(true), {
+      timeout: 10_000
+    })
+    const put = calls.find((call) => call.method === 'PUT')!
+    expect(put.url.startsWith(CAL_PERSONAL)).toBe(true)
+    expect(put.url.endsWith('meeting-1.ics')).toBe(false)
+    expect(put.body).toContain('SUMMARY:Board meeting')
+    expect(put.body).not.toContain('UID:meeting-1')
+    expect(put.body).not.toContain('RRULE')
+    await vi.waitFor(
+      () => expect(view.findComponent(EventDialogStub).attributes('data-open')).toBe('false'),
+      { timeout: 10_000 }
+    )
   })
 })
 
