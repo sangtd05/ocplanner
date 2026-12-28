@@ -70,6 +70,22 @@
       />
     </SettingsRow>
 
+    <SettingsRow
+      :label="$gettext('Show lunar dates')"
+      label-for="setting-calendar-show-lunar"
+      :locked="isLocked('calendar.showLunar')"
+    >
+      <input
+        id="setting-calendar-show-lunar"
+        class="settings-checkbox"
+        data-setting="calendar.showLunar"
+        type="checkbox"
+        :checked="settings.calendar.showLunar"
+        :disabled="isLocked('calendar.showLunar')"
+        @change="update('calendar.showLunar', checkedOf($event))"
+      />
+    </SettingsRow>
+
     <SettingsMore>
       <SettingsRow
         :label="$gettext('Day starts at')"

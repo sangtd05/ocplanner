@@ -179,13 +179,26 @@
             v-for="column in kanbanColumns"
             :key="column.status"
             class="kanban-column"
+            :class="{
+              'is-column-dragging': draggingColumn === column.status,
+              'is-column-drop-before':
+                columnDrop?.status === column.status && columnDrop.position === 'before',
+              'is-column-drop-after':
+                columnDrop?.status === column.status && columnDrop.position === 'after'
+            }"
             :data-status="column.status"
             @dragenter.prevent="onColumnDragEnter($event)"
             @dragover.prevent="onDragOver($event)"
             @dragleave="onColumnDragLeave($event)"
             @drop.prevent="onDrop(column.status, $event)"
           >
-            <header class="kanban-column-header">
+            <header
+              class="kanban-column-header"
+              draggable="true"
+              :title="$gettext('Drag to reorder column')"
+              @dragstart="onColumnDragStart(column.status, $event)"
+              @dragend="onColumnDragEnd"
+            >
               <span class="kanban-column-title">{{ column.label }}</span>
               <span class="task-group-count">{{ column.tasks.length }}</span>
               <button
@@ -327,6 +340,8 @@ const {
   filterOptions,
   viewMode,
   kanbanColumns,
+  columnOrder,
+  setColumnOrder,
   completedHasMore,
   loadingMoreCompleted,
   loadMoreCompleted,
@@ -357,6 +372,8 @@ const {
 
 let dragTaskId: string | null = null
 let suppressCardClick = false
+const draggingColumn = ref<TaskStatus | null>(null)
+const columnDrop = ref<{ status: TaskStatus; position: 'before' | 'after' } | null>(null)
 const recentlyMovedId = ref<string | null>(null)
 let movedTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -417,7 +434,37 @@ function onDragEnd(event: DragEvent) {
   }, 120)
 }
 
+function onColumnDragStart(status: TaskStatus, event: DragEvent) {
+  draggingColumn.value = status
+  columnDrop.value = null
+  dragTaskId = null
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('application/x-planner-column', status)
+  }
+}
+
+function onColumnDragEnd() {
+  draggingColumn.value = null
+  columnDrop.value = null
+}
+
+function columnDropPosition(column: HTMLElement, event: DragEvent): 'before' | 'after' {
+  const rect = column.getBoundingClientRect()
+  return event.clientX < rect.left + rect.width / 2 ? 'before' : 'after'
+}
+
+function reorderColumn(dragged: TaskStatus, target: TaskStatus, position: 'before' | 'after') {
+  if (dragged === target) return
+  const order = columnOrder.value.filter((status) => status !== dragged)
+  const targetIndex = order.indexOf(target)
+  if (targetIndex === -1) return
+  order.splice(position === 'before' ? targetIndex : targetIndex + 1, 0, dragged)
+  setColumnOrder(order)
+}
+
 function onColumnDragEnter(event: DragEvent) {
+  if (draggingColumn.value) return
   const column = event.currentTarget as HTMLElement | null
   column?.classList.add('is-drag-over')
 }
@@ -426,17 +473,43 @@ function onColumnDragLeave(event: DragEvent) {
   const column = event.currentTarget as HTMLElement | null
   if (!column) return
   const next = event.relatedTarget as Node | null
-  if (!next || !column.contains(next)) column.classList.remove('is-drag-over')
+  if (!next || !column.contains(next)) {
+    column.classList.remove('is-drag-over')
+    if (columnDrop.value?.status === column.dataset.status) columnDrop.value = null
+  }
 }
 
 function onDragOver(event: DragEvent) {
   if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+  if (draggingColumn.value) {
+    const column = event.currentTarget as HTMLElement | null
+    const status = column?.dataset.status as TaskStatus | undefined
+    if (!column || !status || status === draggingColumn.value) {
+      columnDrop.value = null
+      return
+    }
+    columnDrop.value = { status, position: columnDropPosition(column, event) }
+    return
+  }
   onColumnDragEnter(event)
 }
 
 async function onDrop(status: TaskStatus, event: DragEvent) {
   const column = event.currentTarget as HTMLElement | null
   column?.classList.remove('is-drag-over')
+  if (draggingColumn.value) {
+    const dragged = draggingColumn.value
+    const position =
+      columnDrop.value?.status === status
+        ? columnDrop.value.position
+        : column
+          ? columnDropPosition(column, event)
+          : 'after'
+    draggingColumn.value = null
+    columnDrop.value = null
+    reorderColumn(dragged, status, position)
+    return
+  }
   const id = dragTaskId || event.dataTransfer?.getData('text/plain')
   dragTaskId = null
   if (!id) return
@@ -634,6 +707,20 @@ onMounted(loadInitial)
   padding: 10px 12px;
   border-bottom: 1px solid var(--oc-role-outline-variant, #bfc8cc);
   background: var(--oc-role-surface-container, #eceef0);
+  cursor: grab;
+  user-select: none;
+}
+.kanban-column-header:active {
+  cursor: grabbing;
+}
+.kanban-column.is-column-dragging {
+  opacity: 0.55;
+}
+.kanban-column.is-column-drop-before {
+  box-shadow: inset 3px 0 0 var(--oc-role-secondary, #20434f);
+}
+.kanban-column.is-column-drop-after {
+  box-shadow: inset -3px 0 0 var(--oc-role-secondary, #20434f);
 }
 .kanban-column-title {
   font-size: 0.8125rem;

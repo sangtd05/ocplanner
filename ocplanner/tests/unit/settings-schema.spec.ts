@@ -342,6 +342,7 @@ describe('DEFAULT_SETTINGS', () => {
         weekStart: 'locale',
         weekNumbers: true,
         showWeekends: true,
+        showLunar: true,
         defaultDuration: 60,
         defaultReminders: []
       },

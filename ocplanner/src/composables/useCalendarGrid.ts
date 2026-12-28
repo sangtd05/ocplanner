@@ -200,7 +200,7 @@ export function useCalendarGrid(cb: CalendarGridCallbacks): CalendarGrid {
   function applyWeekLunarHeader(view: { type?: string } | null | undefined) {
     const root = calendarEl.value
     if (!root) return
-    if (view?.type !== 'timeGridWeek') {
+    if (view?.type !== 'timeGridWeek' || !cb.getViewOptions().showLunar) {
       clearWeekLunarHeader(root)
       return
     }
@@ -376,8 +376,12 @@ export function useCalendarGrid(cb: CalendarGridCallbacks): CalendarGrid {
 
   function applyViewOptions(next: CalendarSettingsOptions) {
     if (!ec) return
-    applyCalendarSettingsOptions(ec, next, appliedViewOptions ?? next)
+    const previous = appliedViewOptions ?? next
+    applyCalendarSettingsOptions(ec, next, previous)
     appliedViewOptions = next
+    if (next.showLunar !== previous.showLunar) {
+      requestAnimationFrame(() => applyWeekLunarHeader(lastView ?? { type: next.view }))
+    }
   }
 
   function setEvents(list: CalendarEvent[]) {

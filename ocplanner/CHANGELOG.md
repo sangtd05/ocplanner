@@ -7,6 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-29
+
+### Added
+
+- Kanban columns can be reordered by dragging a column header; the order is saved per browser.
+- Settings → Calendar has a "Show lunar dates" toggle that turns the lunar date in the week header on or off (on by default).
+
 ## [1.10.0] - 2026-12-28
 
 ### Added

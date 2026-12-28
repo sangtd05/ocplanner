@@ -61,12 +61,29 @@ interface TaskGroup {
 }
 
 const VIEW_MODE_STORAGE_KEY = 'planner.tasks.viewMode'
+const COLUMN_ORDER_STORAGE_KEY = 'planner.tasks.columnOrder'
 
 function readViewMode(): TaskViewMode {
   try {
     return localStorage.getItem(VIEW_MODE_STORAGE_KEY) === 'kanban' ? 'kanban' : 'list'
   } catch {
     return 'list'
+  }
+}
+
+function normalizeColumnOrder(order: unknown): TaskStatus[] {
+  const stored = Array.isArray(order)
+    ? order.filter((status): status is TaskStatus => TASK_STATUSES.includes(status as TaskStatus))
+    : []
+  const unique = [...new Set(stored)]
+  return [...unique, ...TASK_STATUSES.filter((status) => !unique.includes(status))]
+}
+
+function readColumnOrder(): TaskStatus[] {
+  try {
+    return normalizeColumnOrder(JSON.parse(localStorage.getItem(COLUMN_ORDER_STORAGE_KEY) || '[]'))
+  } catch {
+    return [...TASK_STATUSES]
   }
 }
 
@@ -80,6 +97,8 @@ export interface TasksViewState {
   viewMode: Ref<TaskViewMode>
   statusOptions: Ref<Array<{ value: TaskStatus; label: string }>>
   kanbanColumns: Ref<KanbanColumn[]>
+  columnOrder: Ref<TaskStatus[]>
+  setColumnOrder: (order: TaskStatus[]) => void
   completedHasMore: Ref<boolean>
   loadingMoreCompleted: Ref<boolean>
   selectedCalendarUrl: Ref<string>
@@ -163,6 +182,7 @@ export function useTasksView(): TasksViewState {
    */
   const filter = ref<TaskFilter>(settings.value.tasks.showCompleted ? 'all' : 'open')
   const viewMode = ref<TaskViewMode>(readViewMode())
+  const columnOrder = ref<TaskStatus[]>(readColumnOrder())
   const selectedCalendarUrl = ref('')
   const initialized = ref(false)
   if (hydratedFromCache.value && calendars.value.length > 0) {
@@ -183,6 +203,15 @@ export function useTasksView(): TasksViewState {
       localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode)
     } catch {
       /* localStorage unavailable — keep the in-memory mode */
+    }
+  }
+
+  function setColumnOrder(order: TaskStatus[]) {
+    columnOrder.value = normalizeColumnOrder(order)
+    try {
+      localStorage.setItem(COLUMN_ORDER_STORAGE_KEY, JSON.stringify(columnOrder.value))
+    } catch {
+      /* localStorage unavailable — keep the in-memory order */
     }
   }
 
@@ -262,7 +291,7 @@ export function useTasksView(): TasksViewState {
 
   const visibleTasks = computed(() => sortTasks(filterTasks(tasks.value, filter.value)))
   const kanbanColumns = computed<KanbanColumn[]>(() =>
-    TASK_STATUSES.map((status) => ({
+    columnOrder.value.map((status) => ({
       status,
       label: statusLabel(status),
       tasks: sortTasks(tasks.value.filter((task) => task.status === status))
@@ -513,6 +542,8 @@ export function useTasksView(): TasksViewState {
     viewMode,
     statusOptions,
     kanbanColumns,
+    columnOrder,
+    setColumnOrder,
     completedHasMore,
     loadingMoreCompleted,
     selectedCalendarUrl,

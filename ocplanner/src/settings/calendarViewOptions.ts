@@ -26,6 +26,8 @@ export interface CalendarSettingsOptions {
   weekNumbers: boolean
   /** `[0, 6]` when weekends are hidden, otherwise empty. */
   hiddenDays: number[]
+  /** Lunar dates in the week header (applied by the grid composable, not a grid option). */
+  showLunar: boolean
 }
 
 /** Minimal surface of the created calendar instance (keeps this module DOM-free). */
@@ -115,7 +117,8 @@ export function buildCalendarSettingsOptions(
     scrollTime: scrollTimeFrom(calendar.dayStart),
     firstDay: effectiveWeekStart(calendar.weekStart, locale),
     weekNumbers: calendar.weekNumbers,
-    hiddenDays: hiddenDaysFor(calendar.showWeekends)
+    hiddenDays: hiddenDaysFor(calendar.showWeekends),
+    showLunar: calendar.showLunar
   }
 }
 
@@ -130,6 +133,7 @@ export function applyCalendarSettingsOptions(
   current: CalendarSettingsOptions
 ): void {
   for (const key of Object.keys(next) as Array<keyof CalendarSettingsOptions>) {
+    if (key === 'showLunar') continue
     if (JSON.stringify(next[key]) === JSON.stringify(current[key])) continue
     calendar.setOption(key, next[key])
   }

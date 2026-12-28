@@ -158,6 +158,8 @@ export interface CalendarSettings {
   weekStart: number | 'locale'
   weekNumbers: boolean
   showWeekends: boolean
+  /** Show the lunar date next to each day in the week header. */
+  showLunar: boolean
   /** Collection URL (never a display name — collections can be renamed/shared). */
   defaultCalendar?: string
   /** Default event duration in minutes. */
@@ -239,6 +241,7 @@ export const DEFAULT_SETTINGS: Settings = {
     weekStart: 'locale',
     weekNumbers: true,
     showWeekends: true,
+    showLunar: true,
     defaultDuration: 60,
     defaultReminders: []
   },
@@ -412,6 +415,7 @@ const SETTING_VALIDATORS: Record<SettingPath, (value: unknown) => boolean> = {
     (isFiniteNumber(value) && Number.isInteger(value) && value >= 0 && value <= 6),
   'calendar.weekNumbers': isBoolean,
   'calendar.showWeekends': isBoolean,
+  'calendar.showLunar': isBoolean,
   'calendar.defaultCalendar': isUrl,
   'calendar.defaultDuration': (value) => isMinutes(value) && (value as number) > 0,
   'calendar.defaultReminders': isMinuteList,

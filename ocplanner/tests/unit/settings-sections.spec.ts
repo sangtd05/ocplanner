@@ -166,6 +166,9 @@ describe('CalendarSettings', () => {
 
     await section.find('input[data-setting="calendar.showWeekends"]').setValue(false)
     expect(state.calls).toContainEqual(['calendar.showWeekends', false])
+
+    await section.find('input[data-setting="calendar.showLunar"]').setValue(false)
+    expect(state.calls).toContainEqual(['calendar.showLunar', false])
   })
 
   it('writes the default duration and the default reminders', async () => {

@@ -560,6 +560,20 @@ describe('Calendar week lunar dates', () => {
     options.eventAllUpdated({ view: { type: 'dayGridMonth' } })
     expect(root.querySelectorAll('.ec-lunar-date')).toHaveLength(0)
   })
+
+  it('hides lunar dates when calendar.showLunar is off', async () => {
+    setMockSettingsDocument(settingsState, { calendar: { showLunar: false } })
+    stubFetch()
+    const view = await mountCalendar()
+    const root = view.find('.ec-calendar').element as HTMLElement
+    root.innerHTML = '<div class="ec-col-head"><time datetime="2026-12-21">MON 21/12</time></div>'
+    const options = createdOptions() as {
+      eventAllUpdated: (info: { view: { type: string } }) => void
+    }
+    options.eventAllUpdated({ view: { type: 'timeGridWeek' } })
+    expect(root.querySelectorAll('.ec-lunar-date')).toHaveLength(0)
+    expect(root.querySelector('.ec-col-head time')?.textContent).toBe('MON 21/12')
+  })
 })
 
 describe('Calendar ?open deep link', () => {

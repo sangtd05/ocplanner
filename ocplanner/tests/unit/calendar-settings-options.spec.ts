@@ -109,4 +109,18 @@ describe('calendar settings → grid options', () => {
 
     expect(calls).toEqual([])
   })
+
+  it('showLunar only toggles the lunar header, never a grid option', () => {
+    const calls: Array<[string, unknown]> = []
+    const calendar = { setOption: (name: string, value: unknown) => calls.push([name, value]) }
+    const current = buildCalendarSettingsOptions(base, 'de')
+
+    applyCalendarSettingsOptions(
+      calendar,
+      buildCalendarSettingsOptions({ ...base, showLunar: false }, 'de'),
+      current
+    )
+
+    expect(calls).toEqual([])
+  })
 })

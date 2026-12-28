@@ -29,10 +29,10 @@ msgstr ""
 #: src/components/tools/CalendarToolsCard.vue:10
 #: src/components/tools/DuplicateEventsCard.vue:21
 #: src/composables/useImport.ts:180
-#: src/composables/useTasksView.ts:280
+#: src/composables/useTasksView.ts:311
 #: src/index.ts:192
 #: src/views/Settings.vue:121
-#: src/views/Tasks.vue:366
+#: src/views/Tasks.vue:394
 msgid "Calendar"
 msgstr ""
 
@@ -111,14 +111,14 @@ msgstr ""
 
 #: src/components/calendar/EventDialog.vue:132
 #: src/components/settings/BirthdaysSettings.vue:143
-#: src/components/settings/CalendarSettings.vue:231
+#: src/components/settings/CalendarSettings.vue:247
 #: src/components/settings/TasksSettings.vue:97
 msgid "1 hour before"
 msgstr ""
 
 #: src/components/calendar/EventDialog.vue:133
 #: src/components/settings/BirthdaysSettings.vue:144
-#: src/components/settings/CalendarSettings.vue:234
+#: src/components/settings/CalendarSettings.vue:250
 #: src/components/settings/TasksSettings.vue:98
 msgid "1 day before"
 msgstr ""
@@ -161,7 +161,7 @@ msgid "Participants are managed in the inviting calendar client."
 msgstr ""
 
 #: src/components/calendar/EventDialog.vue:212
-#: src/components/calendar/EventDialog.vue:226
+#: src/components/calendar/EventDialog.vue:229
 #: src/components/CollectionsCard.vue:44
 #: src/components/CollectionsCard.vue:47
 #: src/components/CollectionsCard.vue:92
@@ -170,17 +170,22 @@ msgstr ""
 #: src/components/ContactDetail.vue:33
 #: src/components/tasks/TaskDialog.vue:113
 #: src/composables/useContactsView.ts:284
-#: src/composables/useEventActions.ts:336
-#: src/composables/useTasksView.ts:477
+#: src/composables/useEventActions.ts:363
+#: src/composables/useTasksView.ts:509
 msgid "Delete"
 msgstr ""
 
-#: src/components/calendar/EventDialog.vue:216
+#: src/components/calendar/EventDialog.vue:215
+#: src/components/calendar/EventDialog.vue:237
+msgid "Duplicate"
+msgstr ""
+
+#: src/components/calendar/EventDialog.vue:219
 #: src/components/ContactDetail.vue:29
 msgid "Edit"
 msgstr ""
 
-#: src/components/calendar/EventDialog.vue:230
+#: src/components/calendar/EventDialog.vue:241
 #: src/components/calendar/MoveConfirmDialog.vue:31
 #: src/components/calendar/RecurrenceScopeDialog.vue:35
 #: src/components/CollectionsCard.vue:152
@@ -195,7 +200,7 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: src/components/calendar/EventDialog.vue:237
+#: src/components/calendar/EventDialog.vue:248
 #: src/components/CollectionsCard.vue:159
 #: src/components/contacts/ContactDialog.vue:218
 #: src/components/tasks/TaskDialog.vue:124
@@ -561,13 +566,13 @@ msgid "New contact"
 msgstr ""
 
 #: src/components/contacts/ContactDialog.vue:33
-#: src/components/settings/ContactsSettings.vue:42
+#: src/components/settings/ContactsSettings.vue:43
 #: src/components/tools/CsvDialog.vue:260
 msgid "First name"
 msgstr ""
 
 #: src/components/contacts/ContactDialog.vue:34
-#: src/components/settings/ContactsSettings.vue:41
+#: src/components/settings/ContactsSettings.vue:42
 #: src/components/tools/CsvDialog.vue:262
 msgid "Last name"
 msgstr ""
@@ -608,6 +613,7 @@ msgid "Fax"
 msgstr ""
 
 #: src/components/contacts/ContactDialog.vue:141
+#: src/components/settings/ContactsSettings.vue:41
 #: src/components/tools/CsvDialog.vue:264
 #: src/components/tools/useContactsTools.ts:241
 msgid "Organization"
@@ -851,7 +857,7 @@ msgstr ""
 
 #: src/components/settings/BirthdaysSettings.vue:2
 #: src/components/settings/BirthdaysSettings.vue:127
-#: src/views/Calendar.vue:199
+#: src/views/Calendar.vue:200
 msgid "Birthdays"
 msgstr ""
 
@@ -925,106 +931,110 @@ msgstr ""
 msgid "Show week numbers"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:75
+#: src/components/settings/CalendarSettings.vue:74
+msgid "Show lunar dates"
+msgstr ""
+
+#: src/components/settings/CalendarSettings.vue:91
 msgid "Day starts at"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:76
+#: src/components/settings/CalendarSettings.vue:92
 msgid "The day and week views scroll to this time when they open."
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:93
+#: src/components/settings/CalendarSettings.vue:109
 msgid "New events"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:95
+#: src/components/settings/CalendarSettings.vue:111
 #: src/components/settings/TasksSettings.vue:4
 msgid "Default calendar"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:97
+#: src/components/settings/CalendarSettings.vue:113
 msgid "Used for new events. A calendar that no longer exists falls back to the first one."
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:112
+#: src/components/settings/CalendarSettings.vue:128
 #: src/components/settings/TasksSettings.vue:21
 msgid "First calendar"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:120
+#: src/components/settings/CalendarSettings.vue:136
 msgid "Default event duration"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:140
+#: src/components/settings/CalendarSettings.vue:156
 msgid "Default reminders"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:159
+#: src/components/settings/CalendarSettings.vue:175
 msgid "New events start with these reminders. Each event can change them."
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:197
-#: src/views/Calendar.vue:234
+#: src/components/settings/CalendarSettings.vue:213
+#: src/views/Calendar.vue:235
 msgid "Month"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:198
-#: src/views/Calendar.vue:235
+#: src/components/settings/CalendarSettings.vue:214
+#: src/views/Calendar.vue:236
 msgid "Week"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:199
-#: src/views/Calendar.vue:236
+#: src/components/settings/CalendarSettings.vue:215
+#: src/views/Calendar.vue:237
 msgid "Day"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:200
-#: src/views/Calendar.vue:237
+#: src/components/settings/CalendarSettings.vue:216
+#: src/views/Calendar.vue:238
 msgid "Agenda"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:204
+#: src/components/settings/CalendarSettings.vue:220
 msgid "According to the region"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:205
+#: src/components/settings/CalendarSettings.vue:221
 msgid "Monday"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:206
+#: src/components/settings/CalendarSettings.vue:222
 msgid "Sunday"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:207
+#: src/components/settings/CalendarSettings.vue:223
 msgid "Saturday"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:219
+#: src/components/settings/CalendarSettings.vue:235
 msgid "1 hour"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:220
+#: src/components/settings/CalendarSettings.vue:236
 msgid "%{hours} hours"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:221
-#: src/components/settings/CalendarSettings.vue:222
+#: src/components/settings/CalendarSettings.vue:237
+#: src/components/settings/CalendarSettings.vue:238
 msgid "%{minutes} minutes"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:229
+#: src/components/settings/CalendarSettings.vue:245
 msgid "At the start"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:230
+#: src/components/settings/CalendarSettings.vue:246
 msgid "%{minutes} minutes before"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:234
+#: src/components/settings/CalendarSettings.vue:250
 msgid "%{days} days before"
 msgstr ""
 
-#: src/components/settings/CalendarSettings.vue:236
+#: src/components/settings/CalendarSettings.vue:252
 msgid "%{hours} hours before"
 msgstr ""
 
@@ -1044,19 +1054,19 @@ msgstr ""
 msgid "Sort contacts by"
 msgstr ""
 
-#: src/components/settings/ContactsSettings.vue:47
+#: src/components/settings/ContactsSettings.vue:48
 msgid "Show names as"
 msgstr ""
 
-#: src/components/settings/ContactsSettings.vue:49
+#: src/components/settings/ContactsSettings.vue:50
 msgid "Only the list is formatted — the stored name of a contact is never changed."
 msgstr ""
 
-#: src/components/settings/ContactsSettings.vue:62
+#: src/components/settings/ContactsSettings.vue:63
 msgid "First name Last name"
 msgstr ""
 
-#: src/components/settings/ContactsSettings.vue:63
+#: src/components/settings/ContactsSettings.vue:64
 msgid "Last name, First name"
 msgstr ""
 
@@ -1413,6 +1423,8 @@ msgstr ""
 
 #: src/components/tasks/TaskDialog.vue:31
 #: src/views/Tasks.vue:17
+#: src/views/Tasks.vue:207
+#: src/views/Tasks.vue:208
 msgid "New task"
 msgstr ""
 
@@ -1433,43 +1445,43 @@ msgstr ""
 msgid "Status"
 msgstr ""
 
-#: src/components/tasks/TaskDialog.vue:191
+#: src/components/tasks/TaskDialog.vue:192
 msgid "None"
 msgstr ""
 
-#: src/components/tasks/TaskDialog.vue:192
-#: src/composables/useTasksView.ts:242
+#: src/components/tasks/TaskDialog.vue:193
+#: src/composables/useTasksView.ts:273
 msgid "Low"
 msgstr ""
 
-#: src/components/tasks/TaskDialog.vue:193
-#: src/composables/useTasksView.ts:240
+#: src/components/tasks/TaskDialog.vue:194
+#: src/composables/useTasksView.ts:271
 msgid "Medium"
 msgstr ""
 
-#: src/components/tasks/TaskDialog.vue:194
-#: src/composables/useTasksView.ts:238
+#: src/components/tasks/TaskDialog.vue:195
+#: src/composables/useTasksView.ts:269
 msgid "High"
 msgstr ""
 
-#: src/components/tasks/TaskDialog.vue:198
-#: src/composables/useTasksView.ts:196
+#: src/components/tasks/TaskDialog.vue:199
+#: src/composables/useTasksView.ts:227
 msgid "To do"
 msgstr ""
 
-#: src/components/tasks/TaskDialog.vue:199
-#: src/composables/useTasksView.ts:190
+#: src/components/tasks/TaskDialog.vue:200
+#: src/composables/useTasksView.ts:221
 msgid "In progress"
 msgstr ""
 
-#: src/components/tasks/TaskDialog.vue:200
-#: src/composables/useTasksView.ts:192
-#: src/composables/useTasksView.ts:206
+#: src/components/tasks/TaskDialog.vue:201
+#: src/composables/useTasksView.ts:223
+#: src/composables/useTasksView.ts:237
 msgid "Completed"
 msgstr ""
 
-#: src/components/tasks/TaskDialog.vue:201
-#: src/composables/useTasksView.ts:194
+#: src/components/tasks/TaskDialog.vue:202
+#: src/composables/useTasksView.ts:225
 msgid "Cancelled"
 msgstr ""
 
@@ -1630,10 +1642,6 @@ msgstr ""
 
 #: src/components/tools/ContactsToolsCard.vue:35
 msgid "Export .vcf"
-msgstr ""
-
-#: src/components/calendar/EventDialog.vue:215
-msgid "Duplicate"
 msgstr ""
 
 #: src/components/tools/ContactsToolsCard.vue:54
@@ -1797,9 +1805,9 @@ msgstr ""
 #: src/composables/davErrorMessages.ts:40
 #: src/composables/useContactsView.ts:254
 #: src/composables/useContactsView.ts:298
-#: src/composables/useTasksView.ts:336
-#: src/composables/useTasksView.ts:446
-#: src/composables/useTasksView.ts:492
+#: src/composables/useTasksView.ts:367
+#: src/composables/useTasksView.ts:478
+#: src/composables/useTasksView.ts:524
 msgid "Item was modified elsewhere. Latest version loaded."
 msgstr ""
 
@@ -1883,26 +1891,27 @@ msgid "Event created"
 msgstr ""
 
 #: src/composables/useEventActions.ts:315
+#: src/composables/useEventActions.ts:343
 msgid "Failed to create event"
-msgstr ""
-
-#: src/composables/useEventActions.ts:334
-msgid "Delete event"
-msgstr ""
-
-#: src/composables/useEventActions.ts:335
-msgid "Are you sure you want to delete this event?"
-msgstr ""
-
-#: src/composables/useEventActions.ts:346
-msgid "Event deleted"
 msgstr ""
 
 #: src/composables/useEventActions.ts:347
 msgid "Event duplicated"
 msgstr ""
 
-#: src/composables/useEventActions.ts:350
+#: src/composables/useEventActions.ts:361
+msgid "Delete event"
+msgstr ""
+
+#: src/composables/useEventActions.ts:362
+msgid "Are you sure you want to delete this event?"
+msgstr ""
+
+#: src/composables/useEventActions.ts:373
+msgid "Event deleted"
+msgstr ""
+
+#: src/composables/useEventActions.ts:377
 msgid "Failed to delete event"
 msgstr ""
 
@@ -1950,57 +1959,57 @@ msgstr ""
 msgid "No contacts found in file"
 msgstr ""
 
-#: src/composables/useTasksView.ts:205
+#: src/composables/useTasksView.ts:236
 msgid "Open"
 msgstr ""
 
-#: src/composables/useTasksView.ts:207
+#: src/composables/useTasksView.ts:238
 msgid "All"
 msgstr ""
 
-#: src/composables/useTasksView.ts:337
-#: src/composables/useTasksView.ts:447
+#: src/composables/useTasksView.ts:368
+#: src/composables/useTasksView.ts:479
 msgid "Failed to update task"
 msgstr ""
 
-#: src/composables/useTasksView.ts:344
+#: src/composables/useTasksView.ts:375
 msgid "Task completed"
 msgstr ""
 
-#: src/composables/useTasksView.ts:344
+#: src/composables/useTasksView.ts:375
 msgid "Task reopened"
 msgstr ""
 
-#: src/composables/useTasksView.ts:356
-#: src/composables/useTasksView.ts:436
+#: src/composables/useTasksView.ts:387
+#: src/composables/useTasksView.ts:468
 msgid "Task updated"
 msgstr ""
 
-#: src/composables/useTasksView.ts:463
+#: src/composables/useTasksView.ts:495
 msgid "Task created"
 msgstr ""
 
-#: src/composables/useTasksView.ts:468
+#: src/composables/useTasksView.ts:500
 msgid "Failed to create task"
 msgstr ""
 
-#: src/composables/useTasksView.ts:475
+#: src/composables/useTasksView.ts:507
 #: src/views/Tasks.vue:151
 #: src/views/Tasks.vue:152
-#: src/views/Tasks.vue:250
-#: src/views/Tasks.vue:251
+#: src/views/Tasks.vue:272
+#: src/views/Tasks.vue:273
 msgid "Delete task"
 msgstr ""
 
-#: src/composables/useTasksView.ts:476
+#: src/composables/useTasksView.ts:508
 msgid "Are you sure you want to delete this task?"
 msgstr ""
 
-#: src/composables/useTasksView.ts:482
+#: src/composables/useTasksView.ts:514
 msgid "Task deleted"
 msgstr ""
 
-#: src/composables/useTasksView.ts:493
+#: src/composables/useTasksView.ts:525
 msgid "Failed to delete task"
 msgstr ""
 
@@ -2037,14 +2046,14 @@ msgstr ""
 msgid "Check that the calendar server is running."
 msgstr ""
 
-#: src/views/Calendar.vue:221
-#: src/views/Calendar.vue:247
-#: src/views/Calendar.vue:338
-#: src/views/Calendar.vue:370
+#: src/views/Calendar.vue:222
+#: src/views/Calendar.vue:248
+#: src/views/Calendar.vue:339
+#: src/views/Calendar.vue:371
 msgid "Birthdays are managed in the contact. Edit the birth date there and re-sync."
 msgstr ""
 
-#: src/views/Calendar.vue:238
+#: src/views/Calendar.vue:239
 msgid "Today"
 msgstr ""
 
@@ -2132,11 +2141,15 @@ msgid "Complete task"
 msgstr ""
 
 #: src/views/Tasks.vue:141
-#: src/views/Tasks.vue:232
+#: src/views/Tasks.vue:254
 msgid "Overdue"
 msgstr ""
 
 #: src/views/Tasks.vue:171
-#: src/views/Tasks.vue:268
+#: src/views/Tasks.vue:290
 msgid "Load more"
+msgstr ""
+
+#: src/views/Tasks.vue:198
+msgid "Drag to reorder column"
 msgstr ""

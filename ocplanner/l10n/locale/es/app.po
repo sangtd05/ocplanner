@@ -904,6 +904,10 @@ msgstr "Mostrar fines de semana"
 msgid "Show week numbers"
 msgstr "Mostrar números de semana"
 
+#: src/components/settings/CalendarSettings.vue:73
+msgid "Show lunar dates"
+msgstr "Mostrar fechas lunares"
+
 #: src/components/settings/CalendarSettings.vue:75
 msgid "Day starts at"
 msgstr "El día empieza a las"
@@ -1641,6 +1645,10 @@ msgstr "Exportar .vcf"
 #: src/components/calendar/EventDialog.vue:215
 msgid "Duplicate"
 msgstr "Duplicar"
+
+#: src/views/Tasks.vue:196
+msgid "Drag to reorder column"
+msgstr "Arrastra para reordenar la columna"
 
 #: src/components/tools/ContactsToolsCard.vue:54
 msgid "Duplicate contacts"

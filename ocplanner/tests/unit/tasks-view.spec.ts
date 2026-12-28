@@ -497,6 +497,79 @@ describe('Tasks view', () => {
     })
   })
 
+  it('reorders Kanban columns by dragging a column header and saves the order', async () => {
+    stubFetch()
+    const view = await mountLoaded()
+
+    const kanbanButton = view
+      .findAll('.view-switch .filter-chip')
+      .find((b) => b.text() === 'Kanban')!
+    await kanbanButton.trigger('click')
+    await vi.waitFor(() => expect(view.findAll('.kanban-column')).toHaveLength(4), {
+      timeout: 10_000
+    })
+
+    const transfer = { effectAllowed: '', setData: vi.fn(), getData: vi.fn(() => '') }
+    const dragged = view.find('.kanban-column[data-status="COMPLETED"]')
+    const target = view.find('.kanban-column[data-status="NEEDS-ACTION"]')
+    vi.spyOn(target.element as HTMLElement, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      right: 200,
+      top: 0,
+      bottom: 400,
+      width: 200,
+      height: 400,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    })
+
+    await dragged.find('.kanban-column-header').trigger('dragstart', { dataTransfer: transfer })
+    expect(dragged.classes()).toContain('is-column-dragging')
+
+    await target.trigger('dragover', { dataTransfer: transfer, clientX: 20 })
+    expect(target.classes()).toContain('is-column-drop-before')
+    await target.trigger('drop', { dataTransfer: transfer, clientX: 20 })
+    await dragged.find('.kanban-column-header').trigger('dragend', { dataTransfer: transfer })
+
+    expect(view.findAll('.kanban-column-title').map((c) => c.text())).toEqual([
+      'Completed',
+      'To do',
+      'In progress',
+      'Cancelled'
+    ])
+    expect(JSON.parse(window.localStorage.getItem('planner.tasks.columnOrder') || '[]')).toEqual([
+      'COMPLETED',
+      'NEEDS-ACTION',
+      'IN-PROCESS',
+      'CANCELLED'
+    ])
+  })
+
+  it('restores a saved Kanban column order and appends missing statuses', async () => {
+    stubFetch()
+    window.localStorage.setItem(
+      'planner.tasks.columnOrder',
+      JSON.stringify(['COMPLETED', 'IN-PROCESS', 'BOGUS'])
+    )
+    const view = await mountLoaded()
+
+    const kanbanButton = view
+      .findAll('.view-switch .filter-chip')
+      .find((b) => b.text() === 'Kanban')!
+    await kanbanButton.trigger('click')
+    await vi.waitFor(() => expect(view.findAll('.kanban-column')).toHaveLength(4), {
+      timeout: 10_000
+    })
+
+    expect(view.findAll('.kanban-column-title').map((c) => c.text())).toEqual([
+      'Completed',
+      'In progress',
+      'To do',
+      'Cancelled'
+    ])
+  })
+
   it('shows 25 completed cards and loads more on demand', async () => {
     const completedIcs = (n: number): string =>
       [
