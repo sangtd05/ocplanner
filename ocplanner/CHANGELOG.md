@@ -7,6 +7,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-28
+
+### Added
+
+- Contacts sort by organization, then by last name, with unorganized contacts last; the sort field now offers Organization alongside Last name and First name in Settings.
+
+### Fixed
+
+- The task description editor no longer duplicates characters or moves the caret while typing: it stopped rebuilding the field on every keystroke, which had broken IME composition and caret position.
+
 ## [1.9.1] - 2026-12-27
 
 ### Fixed

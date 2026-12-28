@@ -38,6 +38,7 @@
         :disabled="isLocked('contacts.sortBy')"
         @change="update('contacts.sortBy', valueOf($event))"
       >
+        <option value="organization">{{ $gettext('Organization') }}</option>
         <option value="lastName">{{ $gettext('Last name') }}</option>
         <option value="firstName">{{ $gettext('First name') }}</option>
       </select>

@@ -17,6 +17,7 @@ const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: tr
 
 /** Sort key for one contact; falls back to `displayName` when the field is empty. */
 export function contactSortKey(contact: Contact, sortBy: ContactSortField): string {
+  if (sortBy === 'organization') return (contact.organization || '').trim()
   const value = sortBy === 'firstName' ? contact.firstName : contact.lastName
   return (value || contact.displayName || contact.id).trim()
 }
@@ -39,6 +40,20 @@ export function contactListLabel(contact: Contact, displayOrder: ContactDisplayO
  */
 export function sortContactsForDisplay(contacts: Contact[], sortBy: ContactSortField): Contact[] {
   return contacts.slice().sort((a, b) => {
+    if (sortBy === 'organization') {
+      const aOrg = (a.organization || '').trim()
+      const bOrg = (b.organization || '').trim()
+      if (aOrg !== bOrg) {
+        if (!aOrg) return 1
+        if (!bOrg) return -1
+        return collator.compare(aOrg, bOrg)
+      }
+      return (
+        collator.compare(contactSortKey(a, 'lastName'), contactSortKey(b, 'lastName')) ||
+        collator.compare(a.displayName || '', b.displayName || '') ||
+        a.id.localeCompare(b.id)
+      )
+    }
     const primary = collator.compare(contactSortKey(a, sortBy), contactSortKey(b, sortBy))
     if (primary !== 0) return primary
     return collator.compare(a.displayName || '', b.displayName || '') || a.id.localeCompare(b.id)

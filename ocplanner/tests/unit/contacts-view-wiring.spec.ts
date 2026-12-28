@@ -261,7 +261,7 @@ describe('Contacts view honours the contacts settings', () => {
     expect(listedNames(view)).toEqual(['Ada Lovelace', 'Grace Hopper', 'Zoe Adams'])
   })
 
-  it('sorts by last name by default', async () => {
+  it('sorts by last name when no contact has an organization (organization default)', async () => {
     stubFetch()
     const view = await mountContacts()
 

@@ -104,6 +104,41 @@ describe('contact list from settings', () => {
     expect(contactSortKey(nameless, 'firstName')).toBe('Mallory')
   })
 
+  it('sorts by organization, then by last name, with unorganised contacts last', () => {
+    const acmeAdams = contact({
+      id: 'acme-adams',
+      displayName: 'Zoe Adams',
+      firstName: 'Zoe',
+      lastName: 'Adams',
+      organization: 'Acme'
+    })
+    const acmeLovelace = contact({
+      id: 'acme-lovelace',
+      displayName: 'Ada Lovelace',
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      organization: 'Acme'
+    })
+    const globex = contact({
+      id: 'globex',
+      displayName: 'Grace Hopper',
+      firstName: 'Grace',
+      lastName: 'Hopper',
+      organization: 'Globex'
+    })
+    const noOrg = contact({
+      id: 'none',
+      displayName: 'Alan Turing',
+      firstName: 'Alan',
+      lastName: 'Turing'
+    })
+
+    const result = sortContactsForDisplay([noOrg, globex, acmeLovelace, acmeAdams], 'organization')
+    expect(result.map((c) => c.id)).toEqual(['acme-adams', 'acme-lovelace', 'globex', 'none'])
+    expect(contactSortKey(acmeAdams, 'organization')).toBe('Acme')
+    expect(contactSortKey(noOrg, 'organization')).toBe('')
+  })
+
   it('display order only changes the label, never the stored name', () => {
     expect(contactListLabel(ada, 'firstLast')).toBe('Ada Lovelace')
     expect(contactListLabel(ada, 'lastFirst')).toBe('Lovelace, Ada')

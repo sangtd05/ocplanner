@@ -345,7 +345,7 @@ describe('DEFAULT_SETTINGS', () => {
         defaultDuration: 60,
         defaultReminders: []
       },
-      contacts: { sortBy: 'lastName', displayOrder: 'firstLast' },
+      contacts: { sortBy: 'organization', displayOrder: 'firstLast' },
       tasks: { showCompleted: false },
       birthdays: { enabled: false },
       reminders: { enabled: true }

@@ -16,6 +16,8 @@
       @paste="onPaste"
       @keydown="onKeydown"
       @click="onClick"
+      @compositionstart="onCompositionStart"
+      @compositionend="onCompositionEnd"
     />
   </div>
 </template>
@@ -33,6 +35,7 @@ const props = defineProps<{ modelValue: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 const editorRef = ref<HTMLElement | null>(null)
+const composing = ref(false)
 
 function createLinkSpan(label: string, href: string): HTMLElement {
   const span = document.createElement('span')
@@ -59,47 +62,6 @@ function readText(el: HTMLElement): string {
   return (el.textContent || '').replace(/\u00a0/g, ' ')
 }
 
-function caretOffset(el: HTMLElement): number | null {
-  const selection = window.getSelection()
-  if (!selection || selection.rangeCount === 0) return null
-  const range = selection.getRangeAt(0)
-  if (!el.contains(range.startContainer)) return null
-  const before = range.cloneRange()
-  before.selectNodeContents(el)
-  before.setEnd(range.endContainer, range.endOffset)
-  return before.toString().length
-}
-
-function restoreCaret(el: HTMLElement, offset: number): void {
-  const selection = window.getSelection()
-  if (!selection) return
-  const range = document.createRange()
-  let remaining = offset
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
-  let node = walker.nextNode() as Text | null
-  let target: Text | null = null
-  let targetOffset = 0
-  while (node) {
-    const length = node.nodeValue?.length ?? 0
-    if (remaining <= length) {
-      target = node
-      targetOffset = remaining
-      break
-    }
-    remaining -= length
-    node = walker.nextNode() as Text | null
-  }
-  if (!target) {
-    range.selectNodeContents(el)
-    range.collapse(false)
-  } else {
-    range.setStart(target, targetOffset)
-    range.collapse(true)
-  }
-  selection.removeAllRanges()
-  selection.addRange(range)
-}
-
 function resize(): void {
   const el = editorRef.value
   if (!el) return
@@ -108,6 +70,7 @@ function resize(): void {
 }
 
 function syncFromModel(value: string): void {
+  if (composing.value) return
   const el = editorRef.value
   if (!el) return
   const next = value || ''
@@ -119,14 +82,24 @@ function syncFromModel(value: string): void {
 function emitCurrent(): void {
   const el = editorRef.value
   if (!el) return
-  const offset = caretOffset(el)
-  const text = readText(el)
-  emit('update:modelValue', text)
-  render(text)
-  if (offset !== null) restoreCaret(el, offset)
+  emit('update:modelValue', readText(el))
+  resize()
 }
 
-function onInput(): void {
+function onInput(event: InputEvent): void {
+  if (event.isComposing || composing.value) {
+    resize()
+    return
+  }
+  emitCurrent()
+}
+
+function onCompositionStart(): void {
+  composing.value = true
+}
+
+function onCompositionEnd(): void {
+  composing.value = false
   emitCurrent()
 }
 
@@ -159,13 +132,13 @@ function onKeydown(event: KeyboardEvent): void {
   if (event.key !== 'Enter' || event.isComposing) return
   event.preventDefault()
   insertPlainText('\n')
-  onInput()
+  emitCurrent()
 }
 
 function onPaste(event: ClipboardEvent): void {
   event.preventDefault()
   insertPlainText(event.clipboardData?.getData('text/plain') ?? '')
-  onInput()
+  emitCurrent()
 }
 
 function onClick(event: MouseEvent): void {

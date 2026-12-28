@@ -95,7 +95,7 @@ export const APP_DRAWER_SLOTS: AppDrawerSlot[] = [
 ]
 
 export type CalendarDefaultView = 'month' | 'week' | 'day' | 'list'
-export type ContactSortField = 'firstName' | 'lastName'
+export type ContactSortField = 'firstName' | 'lastName' | 'organization'
 export type ContactDisplayOrder = 'firstLast' | 'lastFirst'
 
 export interface GeneralSettings {
@@ -243,7 +243,7 @@ export const DEFAULT_SETTINGS: Settings = {
     defaultReminders: []
   },
   contacts: {
-    sortBy: 'lastName',
+    sortBy: 'organization',
     displayOrder: 'firstLast'
   },
   tasks: {
@@ -416,7 +416,8 @@ const SETTING_VALIDATORS: Record<SettingPath, (value: unknown) => boolean> = {
   'calendar.defaultDuration': (value) => isMinutes(value) && (value as number) > 0,
   'calendar.defaultReminders': isMinuteList,
   'contacts.defaultAddressBook': isUrl,
-  'contacts.sortBy': (value) => value === 'firstName' || value === 'lastName',
+  'contacts.sortBy': (value) =>
+    value === 'firstName' || value === 'lastName' || value === 'organization',
   'contacts.displayOrder': (value) => value === 'firstLast' || value === 'lastFirst',
   'tasks.defaultCalendar': isUrl,
   'tasks.showCompleted': isBoolean,
