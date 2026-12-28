@@ -139,19 +139,36 @@ type schemaExec interface {
 }
 
 func (s *Store) initSchemaLocked(ctx context.Context) error {
-	if s.dialect != dialectPostgres {
+	switch s.dialect {
+	case dialectPostgres:
+		conn, err := s.db.Conn(ctx)
+		if err != nil {
+			return err
+		}
+		defer conn.Close()
+		if _, err := conn.ExecContext(ctx, `SELECT pg_advisory_lock(7457001)`); err != nil {
+			return fmt.Errorf("schema lock: %w", err)
+		}
+		defer conn.ExecContext(context.Background(), `SELECT pg_advisory_unlock(7457001)`)
+		return s.initSchema(ctx, conn)
+	case dialectMySQL:
+		conn, err := s.db.Conn(ctx)
+		if err != nil {
+			return err
+		}
+		defer conn.Close()
+		var locked sql.NullInt64
+		if err := conn.QueryRowContext(ctx, `SELECT GET_LOCK('planner_schema_init', 60)`).Scan(&locked); err != nil {
+			return fmt.Errorf("schema lock: %w", err)
+		}
+		if !locked.Valid || locked.Int64 != 1 {
+			return fmt.Errorf("schema lock: timeout")
+		}
+		defer conn.ExecContext(context.Background(), `SELECT RELEASE_LOCK('planner_schema_init')`)
+		return s.initSchema(ctx, conn)
+	default:
 		return s.initSchema(ctx, s.db)
 	}
-	conn, err := s.db.Conn(ctx)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-	if _, err := conn.ExecContext(ctx, `SELECT pg_advisory_lock(7457001)`); err != nil {
-		return fmt.Errorf("schema lock: %w", err)
-	}
-	defer conn.ExecContext(context.Background(), `SELECT pg_advisory_unlock(7457001)`)
-	return s.initSchema(ctx, conn)
 }
 
 func (s *Store) initSchema(ctx context.Context, ex schemaExec) error {
