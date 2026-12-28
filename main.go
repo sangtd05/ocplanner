@@ -38,7 +38,7 @@ func envOr(key, def string) string {
 
 func main() {
 	cfg := loadConfig()
-	dsn, err := resolveDSN()
+	dbCfg, err := resolveDB()
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	store, err := openStore(ctx, dsn)
+	store, err := openStore(ctx, dbCfg.Driver, dbCfg.DSN)
 	if err != nil {
 		log.Fatalf("open store: %v", err)
 	}

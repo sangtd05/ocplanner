@@ -5,10 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	_ "github.com/go-sql-driver/mysql"
+	_ "github.com/jackc/pgx/v5/stdlib"
+	_ "modernc.org/sqlite"
 )
 
 var (
@@ -19,23 +22,48 @@ var (
 const kindCalendar = "calendar"
 const kindAddressbook = "addressbook"
 
+type dialect int
+
+const (
+	dialectMySQL dialect = iota
+	dialectPostgres
+	dialectSQLite
+)
+
 type Store struct {
-	db *sql.DB
+	db      *sql.DB
+	dialect dialect
 }
 
-func openStore(ctx context.Context, dsn string) (*Store, error) {
-	db, err := sql.Open("mysql", dsn)
+func openStore(ctx context.Context, driver, dsn string) (*Store, error) {
+	var d dialect
+	switch driver {
+	case driverMySQL, "mariadb":
+		d = dialectMySQL
+	case driverPGX, "postgres", "postgresql":
+		d = dialectPostgres
+	case driverSQLite:
+		d = dialectSQLite
+	default:
+		return nil, fmt.Errorf("open store: unsupported driver %q", driver)
+	}
+	db, err := sql.Open(driver, dsn)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(16)
-	db.SetMaxIdleConns(4)
-	db.SetConnMaxLifetime(5 * time.Minute)
+	if d == dialectSQLite {
+		db.SetMaxOpenConns(1)
+		db.SetMaxIdleConns(1)
+	} else {
+		db.SetMaxOpenConns(16)
+		db.SetMaxIdleConns(4)
+		db.SetConnMaxLifetime(5 * time.Minute)
+	}
 	if err := db.PingContext(ctx); err != nil {
 		db.Close()
 		return nil, err
 	}
-	s := &Store{db: db}
+	s := &Store{db: db, dialect: d}
 	if err := s.initSchema(ctx); err != nil {
 		db.Close()
 		return nil, err
@@ -45,64 +73,253 @@ func openStore(ctx context.Context, dsn string) (*Store, error) {
 
 func (s *Store) Close() error { return s.db.Close() }
 
+type queryer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+type handle struct {
+	q       queryer
+	dialect dialect
+}
+
+func (h handle) exec(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return h.q.ExecContext(ctx, rewriteSQL(h.dialect, query), args...)
+}
+
+func (h handle) query(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	return h.q.QueryContext(ctx, rewriteSQL(h.dialect, query), args...)
+}
+
+func (h handle) queryRow(ctx context.Context, query string, args ...any) *sql.Row {
+	return h.q.QueryRowContext(ctx, rewriteSQL(h.dialect, query), args...)
+}
+
+func (s *Store) h() handle { return handle{q: s.db, dialect: s.dialect} }
+
+func (s *Store) txh(tx *sql.Tx) handle { return handle{q: tx, dialect: s.dialect} }
+
+// rewriteSQL adapts a query written with MySQL-style backtick identifiers and
+// ? placeholders to the target dialect.
+func rewriteSQL(d dialect, query string) string {
+	if d == dialectMySQL {
+		return query
+	}
+	query = strings.ReplaceAll(query, "`", `"`)
+	if d == dialectPostgres {
+		query = rebindPostgres(query)
+	}
+	return query
+}
+
+func rebindPostgres(query string) string {
+	var b strings.Builder
+	quoted := false
+	n := 0
+	for i := 0; i < len(query); i++ {
+		c := query[i]
+		if c == '\'' {
+			quoted = !quoted
+		}
+		if c == '?' && !quoted {
+			n++
+			b.WriteByte('$')
+			b.WriteString(strconv.Itoa(n))
+			continue
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
+}
+
 func (s *Store) initSchema(ctx context.Context) error {
-	stmts := []string{
-		`CREATE TABLE IF NOT EXISTS collections (
-			user VARCHAR(190) NOT NULL,
-			kind VARCHAR(16) NOT NULL,
-			id VARCHAR(100) NOT NULL,
-			name VARCHAR(255) NOT NULL DEFAULT '',
-			description TEXT NOT NULL,
-			color VARCHAR(32) NOT NULL DEFAULT '',
-			components VARCHAR(255) NOT NULL DEFAULT '',
-			ctag BIGINT UNSIGNED NOT NULL DEFAULT 1,
-			PRIMARY KEY (user, kind, id)
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-		`CREATE TABLE IF NOT EXISTS objects (
-			user VARCHAR(190) NOT NULL,
-			kind VARCHAR(16) NOT NULL,
-			collection_id VARCHAR(100) NOT NULL,
-			resource VARCHAR(255) NOT NULL,
-			uid VARCHAR(255) NOT NULL DEFAULT '',
-			etag CHAR(64) NOT NULL,
-			size BIGINT UNSIGNED NOT NULL,
-			mod_time DATETIME(6) NOT NULL,
-			seq BIGINT UNSIGNED NOT NULL DEFAULT 0,
-			data LONGBLOB NOT NULL,
-			PRIMARY KEY (user, kind, collection_id, resource),
-			KEY idx_objects_uid (user, kind, collection_id, uid),
-			CONSTRAINT fk_objects_collection FOREIGN KEY (user, kind, collection_id)
-				REFERENCES collections (user, kind, id) ON DELETE CASCADE
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-		`CREATE TABLE IF NOT EXISTS tombstones (
-			user VARCHAR(190) NOT NULL,
-			kind VARCHAR(16) NOT NULL,
-			collection_id VARCHAR(100) NOT NULL,
-			resource VARCHAR(255) NOT NULL,
-			seq BIGINT UNSIGNED NOT NULL,
-			deleted_at DATETIME(6) NOT NULL,
-			PRIMARY KEY (user, kind, collection_id, resource),
-			CONSTRAINT fk_tombstones_collection FOREIGN KEY (user, kind, collection_id)
-				REFERENCES collections (user, kind, id) ON DELETE CASCADE
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-		`CREATE TABLE IF NOT EXISTS dead_properties (
-			user VARCHAR(190) NOT NULL,
-			path VARCHAR(384) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-			ns VARCHAR(190) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-			name VARCHAR(190) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-			value LONGTEXT NOT NULL,
-			PRIMARY KEY (user, path, ns, name)
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+	var stmts []string
+	switch s.dialect {
+	case dialectMySQL:
+		stmts = []string{
+			`CREATE TABLE IF NOT EXISTS collections (
+				user VARCHAR(190) NOT NULL,
+				kind VARCHAR(16) NOT NULL,
+				id VARCHAR(100) NOT NULL,
+				name VARCHAR(255) NOT NULL DEFAULT '',
+				description TEXT NOT NULL,
+				color VARCHAR(32) NOT NULL DEFAULT '',
+				components VARCHAR(255) NOT NULL DEFAULT '',
+				ctag BIGINT UNSIGNED NOT NULL DEFAULT 1,
+				PRIMARY KEY (user, kind, id)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+			`CREATE TABLE IF NOT EXISTS objects (
+				user VARCHAR(190) NOT NULL,
+				kind VARCHAR(16) NOT NULL,
+				collection_id VARCHAR(100) NOT NULL,
+				resource VARCHAR(255) NOT NULL,
+				uid VARCHAR(255) NOT NULL DEFAULT '',
+				etag CHAR(64) NOT NULL,
+				size BIGINT UNSIGNED NOT NULL,
+				mod_time DATETIME(6) NOT NULL,
+				seq BIGINT UNSIGNED NOT NULL DEFAULT 0,
+				data LONGBLOB NOT NULL,
+				PRIMARY KEY (user, kind, collection_id, resource),
+				KEY idx_objects_uid (user, kind, collection_id, uid),
+				CONSTRAINT fk_objects_collection FOREIGN KEY (user, kind, collection_id)
+					REFERENCES collections (user, kind, id) ON DELETE CASCADE
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+			`CREATE TABLE IF NOT EXISTS tombstones (
+				user VARCHAR(190) NOT NULL,
+				kind VARCHAR(16) NOT NULL,
+				collection_id VARCHAR(100) NOT NULL,
+				resource VARCHAR(255) NOT NULL,
+				seq BIGINT UNSIGNED NOT NULL,
+				deleted_at DATETIME(6) NOT NULL,
+				PRIMARY KEY (user, kind, collection_id, resource),
+				CONSTRAINT fk_tombstones_collection FOREIGN KEY (user, kind, collection_id)
+					REFERENCES collections (user, kind, id) ON DELETE CASCADE
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+			`CREATE TABLE IF NOT EXISTS dead_properties (
+				user VARCHAR(190) NOT NULL,
+				path VARCHAR(384) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+				ns VARCHAR(190) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+				name VARCHAR(190) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+				value LONGTEXT NOT NULL,
+				PRIMARY KEY (user, path, ns, name)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		}
+	case dialectPostgres:
+		stmts = []string{
+			`CREATE TABLE IF NOT EXISTS collections (
+				"user" TEXT NOT NULL,
+				kind TEXT NOT NULL,
+				id TEXT NOT NULL,
+				name TEXT NOT NULL DEFAULT '',
+				description TEXT NOT NULL,
+				color TEXT NOT NULL DEFAULT '',
+				components TEXT NOT NULL DEFAULT '',
+				ctag BIGINT NOT NULL DEFAULT 1,
+				PRIMARY KEY ("user", kind, id)
+			)`,
+			`CREATE TABLE IF NOT EXISTS objects (
+				"user" TEXT NOT NULL,
+				kind TEXT NOT NULL,
+				collection_id TEXT NOT NULL,
+				resource TEXT NOT NULL,
+				uid TEXT NOT NULL DEFAULT '',
+				etag TEXT NOT NULL,
+				size BIGINT NOT NULL,
+				mod_time TIMESTAMPTZ NOT NULL,
+				seq BIGINT NOT NULL DEFAULT 0,
+				data BYTEA NOT NULL,
+				PRIMARY KEY ("user", kind, collection_id, resource),
+				CONSTRAINT fk_objects_collection FOREIGN KEY ("user", kind, collection_id)
+					REFERENCES collections ("user", kind, id) ON DELETE CASCADE
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_objects_uid ON objects ("user", kind, collection_id, uid)`,
+			`CREATE TABLE IF NOT EXISTS tombstones (
+				"user" TEXT NOT NULL,
+				kind TEXT NOT NULL,
+				collection_id TEXT NOT NULL,
+				resource TEXT NOT NULL,
+				seq BIGINT NOT NULL,
+				deleted_at TIMESTAMPTZ NOT NULL,
+				PRIMARY KEY ("user", kind, collection_id, resource),
+				CONSTRAINT fk_tombstones_collection FOREIGN KEY ("user", kind, collection_id)
+					REFERENCES collections ("user", kind, id) ON DELETE CASCADE
+			)`,
+			`CREATE TABLE IF NOT EXISTS dead_properties (
+				"user" TEXT NOT NULL,
+				path TEXT NOT NULL,
+				ns TEXT NOT NULL,
+				name TEXT NOT NULL,
+				value TEXT NOT NULL,
+				PRIMARY KEY ("user", path, ns, name)
+			)`,
+		}
+	case dialectSQLite:
+		stmts = []string{
+			`CREATE TABLE IF NOT EXISTS collections (
+				"user" TEXT NOT NULL,
+				kind TEXT NOT NULL,
+				id TEXT NOT NULL,
+				name TEXT NOT NULL DEFAULT '',
+				description TEXT NOT NULL,
+				color TEXT NOT NULL DEFAULT '',
+				components TEXT NOT NULL DEFAULT '',
+				ctag INTEGER NOT NULL DEFAULT 1,
+				PRIMARY KEY ("user", kind, id)
+			)`,
+			`CREATE TABLE IF NOT EXISTS objects (
+				"user" TEXT NOT NULL,
+				kind TEXT NOT NULL,
+				collection_id TEXT NOT NULL,
+				resource TEXT NOT NULL,
+				uid TEXT NOT NULL DEFAULT '',
+				etag TEXT NOT NULL,
+				size INTEGER NOT NULL,
+				mod_time DATETIME NOT NULL,
+				seq INTEGER NOT NULL DEFAULT 0,
+				data BLOB NOT NULL,
+				PRIMARY KEY ("user", kind, collection_id, resource),
+				CONSTRAINT fk_objects_collection FOREIGN KEY ("user", kind, collection_id)
+					REFERENCES collections ("user", kind, id) ON DELETE CASCADE
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_objects_uid ON objects ("user", kind, collection_id, uid)`,
+			`CREATE TABLE IF NOT EXISTS tombstones (
+				"user" TEXT NOT NULL,
+				kind TEXT NOT NULL,
+				collection_id TEXT NOT NULL,
+				resource TEXT NOT NULL,
+				seq INTEGER NOT NULL,
+				deleted_at DATETIME NOT NULL,
+				PRIMARY KEY ("user", kind, collection_id, resource),
+				CONSTRAINT fk_tombstones_collection FOREIGN KEY ("user", kind, collection_id)
+					REFERENCES collections ("user", kind, id) ON DELETE CASCADE
+			)`,
+			`CREATE TABLE IF NOT EXISTS dead_properties (
+				"user" TEXT NOT NULL,
+				path TEXT NOT NULL,
+				ns TEXT NOT NULL,
+				name TEXT NOT NULL,
+				value TEXT NOT NULL,
+				PRIMARY KEY ("user", path, ns, name)
+			)`,
+		}
 	}
 	for _, stmt := range stmts {
 		if _, err := s.db.ExecContext(ctx, stmt); err != nil {
 			return fmt.Errorf("init schema: %w", err)
 		}
 	}
-	if _, err := s.db.ExecContext(ctx,
-		`ALTER TABLE objects ADD COLUMN seq BIGINT UNSIGNED NOT NULL DEFAULT 0`); err != nil &&
-		!strings.Contains(err.Error(), "Duplicate column") {
-		return fmt.Errorf("migrate objects.seq: %w", err)
+	if err := s.migrateObjectsSeq(ctx); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *Store) migrateObjectsSeq(ctx context.Context) error {
+	switch s.dialect {
+	case dialectMySQL:
+		if _, err := s.db.ExecContext(ctx,
+			`ALTER TABLE objects ADD COLUMN seq BIGINT UNSIGNED NOT NULL DEFAULT 0`); err != nil &&
+			!strings.Contains(err.Error(), "Duplicate column") {
+			return fmt.Errorf("migrate objects.seq: %w", err)
+		}
+	case dialectPostgres:
+		if _, err := s.db.ExecContext(ctx,
+			`ALTER TABLE objects ADD COLUMN IF NOT EXISTS seq BIGINT NOT NULL DEFAULT 0`); err != nil {
+			return fmt.Errorf("migrate objects.seq: %w", err)
+		}
+	case dialectSQLite:
+		var n int
+		if err := s.db.QueryRowContext(ctx,
+			`SELECT count(*) FROM pragma_table_info('objects') WHERE name = 'seq'`).Scan(&n); err != nil {
+			return fmt.Errorf("migrate objects.seq: %w", err)
+		}
+		if n == 0 {
+			if _, err := s.db.ExecContext(ctx,
+				`ALTER TABLE objects ADD COLUMN seq INTEGER NOT NULL DEFAULT 0`); err != nil {
+				return fmt.Errorf("migrate objects.seq: %w", err)
+			}
+		}
 	}
 	return nil
 }
@@ -138,9 +355,10 @@ func scanCollection(row interface{ Scan(...any) error }) (*Collection, error) {
 }
 
 func (s *Store) listCollections(ctx context.Context, user, kind string) ([]Collection, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT user, kind, id, name, description, color, components, ctag
-		 FROM collections WHERE user = ? AND kind = ? ORDER BY id`, user, kind)
+	h := s.h()
+	rows, err := h.query(ctx,
+		`SELECT `+"`user`"+`, kind, id, name, description, color, components, ctag
+		 FROM collections WHERE `+"`user`"+` = ? AND kind = ? ORDER BY id`, user, kind)
 	if err != nil {
 		return nil, err
 	}
@@ -157,9 +375,9 @@ func (s *Store) listCollections(ctx context.Context, user, kind string) ([]Colle
 }
 
 func (s *Store) getCollection(ctx context.Context, user, kind, id string) (*Collection, error) {
-	row := s.db.QueryRowContext(ctx,
-		`SELECT user, kind, id, name, description, color, components, ctag
-		 FROM collections WHERE user = ? AND kind = ? AND id = ?`, user, kind, id)
+	row := s.h().queryRow(ctx,
+		`SELECT `+"`user`"+`, kind, id, name, description, color, components, ctag
+		 FROM collections WHERE `+"`user`"+` = ? AND kind = ? AND id = ?`, user, kind, id)
 	c, err := scanCollection(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errNotFound
@@ -173,17 +391,17 @@ func (s *Store) createCollection(ctx context.Context, c Collection) error {
 	} else if !errors.Is(err, errNotFound) {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO collections (user, kind, id, name, description, color, components, ctag)
+	_, err := s.h().exec(ctx,
+		`INSERT INTO collections (`+"`user`"+`, kind, id, name, description, color, components, ctag)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
 		c.User, c.Kind, c.ID, c.Name, c.Description, c.Color, c.Components)
 	return err
 }
 
 func (s *Store) updateCollection(ctx context.Context, c Collection) error {
-	res, err := s.db.ExecContext(ctx,
+	res, err := s.h().exec(ctx,
 		`UPDATE collections SET name = ?, description = ?, color = ?, components = ?, ctag = ctag + 1
-		 WHERE user = ? AND kind = ? AND id = ?`,
+		 WHERE `+"`user`"+` = ? AND kind = ? AND id = ?`,
 		c.Name, c.Description, c.Color, c.Components, c.User, c.Kind, c.ID)
 	if err != nil {
 		return err
@@ -199,8 +417,8 @@ func (s *Store) updateCollection(ctx context.Context, c Collection) error {
 }
 
 func (s *Store) deleteCollection(ctx context.Context, user, kind, id string) error {
-	res, err := s.db.ExecContext(ctx,
-		`DELETE FROM collections WHERE user = ? AND kind = ? AND id = ?`, user, kind, id)
+	res, err := s.h().exec(ctx,
+		`DELETE FROM collections WHERE `+"`user`"+` = ? AND kind = ? AND id = ?`, user, kind, id)
 	if err != nil {
 		return err
 	}
@@ -224,7 +442,7 @@ type Object struct {
 	Data     []byte
 }
 
-const objectColumns = `resource, uid, etag, size, mod_time, seq, data`
+const objectColumns = "resource, uid, etag, size, mod_time, seq, data"
 
 func scanObject(row interface{ Scan(...any) error }) (*Object, error) {
 	var o Object
@@ -237,9 +455,9 @@ func scanObject(row interface{ Scan(...any) error }) (*Object, error) {
 }
 
 func (s *Store) listObjects(ctx context.Context, user, kind, collID string) ([]Object, error) {
-	rows, err := s.db.QueryContext(ctx,
+	rows, err := s.h().query(ctx,
 		`SELECT `+objectColumns+` FROM objects
-		 WHERE user = ? AND kind = ? AND collection_id = ? ORDER BY resource`, user, kind, collID)
+		 WHERE `+"`user`"+` = ? AND kind = ? AND collection_id = ? ORDER BY resource`, user, kind, collID)
 	if err != nil {
 		return nil, err
 	}
@@ -256,9 +474,9 @@ func (s *Store) listObjects(ctx context.Context, user, kind, collID string) ([]O
 }
 
 func (s *Store) listObjectsSince(ctx context.Context, user, kind, collID string, since uint64) ([]Object, error) {
-	rows, err := s.db.QueryContext(ctx,
+	rows, err := s.h().query(ctx,
 		`SELECT `+objectColumns+` FROM objects
-		 WHERE user = ? AND kind = ? AND collection_id = ? AND seq > ? ORDER BY resource`,
+		 WHERE `+"`user`"+` = ? AND kind = ? AND collection_id = ? AND seq > ? ORDER BY resource`,
 		user, kind, collID, since)
 	if err != nil {
 		return nil, err
@@ -276,9 +494,9 @@ func (s *Store) listObjectsSince(ctx context.Context, user, kind, collID string,
 }
 
 func (s *Store) listTombstonesSince(ctx context.Context, user, kind, collID string, since uint64) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx,
+	rows, err := s.h().query(ctx,
 		`SELECT resource FROM tombstones
-		 WHERE user = ? AND kind = ? AND collection_id = ? AND seq > ? ORDER BY resource`,
+		 WHERE `+"`user`"+` = ? AND kind = ? AND collection_id = ? AND seq > ? ORDER BY resource`,
 		user, kind, collID, since)
 	if err != nil {
 		return nil, err
@@ -296,9 +514,9 @@ func (s *Store) listTombstonesSince(ctx context.Context, user, kind, collID stri
 }
 
 func (s *Store) getObject(ctx context.Context, user, kind, collID, resource string) (*Object, error) {
-	row := s.db.QueryRowContext(ctx,
+	row := s.h().queryRow(ctx,
 		`SELECT `+objectColumns+` FROM objects
-		 WHERE user = ? AND kind = ? AND collection_id = ? AND resource = ?`,
+		 WHERE `+"`user`"+` = ? AND kind = ? AND collection_id = ? AND resource = ?`,
 		user, kind, collID, resource)
 	o, err := scanObject(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -315,8 +533,8 @@ func (s *Store) uidConflict(ctx context.Context, user, kind, collID, uid, except
 		return false, nil
 	}
 	var one int
-	err := s.db.QueryRowContext(ctx,
-		`SELECT 1 FROM objects WHERE user = ? AND kind = ? AND collection_id = ? AND uid = ? AND resource <> ? LIMIT 1`,
+	err := s.h().queryRow(ctx,
+		`SELECT 1 FROM objects WHERE `+"`user`"+` = ? AND kind = ? AND collection_id = ? AND uid = ? AND resource <> ? LIMIT 1`,
 		user, kind, collID, uid, exceptResource).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
@@ -328,8 +546,9 @@ func (s *Store) uidConflict(ctx context.Context, user, kind, collID, uid, except
 }
 
 func (s *Store) nextSeqTx(ctx context.Context, tx *sql.Tx, user, kind, collID string) (uint64, error) {
-	res, err := tx.ExecContext(ctx,
-		`UPDATE collections SET ctag = ctag + 1 WHERE user = ? AND kind = ? AND id = ?`,
+	h := s.txh(tx)
+	res, err := h.exec(ctx,
+		`UPDATE collections SET ctag = ctag + 1 WHERE `+"`user`"+` = ? AND kind = ? AND id = ?`,
 		user, kind, collID)
 	if err != nil {
 		return 0, err
@@ -340,12 +559,19 @@ func (s *Store) nextSeqTx(ctx context.Context, tx *sql.Tx, user, kind, collID st
 		return 0, errNotFound
 	}
 	var seq uint64
-	if err := tx.QueryRowContext(ctx,
-		`SELECT ctag FROM collections WHERE user = ? AND kind = ? AND id = ?`,
+	if err := h.queryRow(ctx,
+		`SELECT ctag FROM collections WHERE `+"`user`"+` = ? AND kind = ? AND id = ?`,
 		user, kind, collID).Scan(&seq); err != nil {
 		return 0, err
 	}
 	return seq, nil
+}
+
+func (s *Store) lockClause() string {
+	if s.dialect == dialectSQLite {
+		return ""
+	}
+	return " FOR UPDATE"
 }
 
 func (s *Store) putObject(ctx context.Context, user, kind, collID, resource, uid, etag string, mod time.Time, data []byte) error {
@@ -354,10 +580,11 @@ func (s *Store) putObject(ctx context.Context, user, kind, collID, resource, uid
 		return err
 	}
 	defer tx.Rollback()
+	h := s.txh(tx)
 
 	var exists int
-	if err := tx.QueryRowContext(ctx,
-		`SELECT 1 FROM collections WHERE user = ? AND kind = ? AND id = ? FOR UPDATE`,
+	if err := h.queryRow(ctx,
+		`SELECT 1 FROM collections WHERE `+"`user`"+` = ? AND kind = ? AND id = ?`+s.lockClause(),
 		user, kind, collID).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
 		return errNotFound
 	} else if err != nil {
@@ -370,13 +597,13 @@ func (s *Store) putObject(ctx context.Context, user, kind, collID, resource, uid
 	}
 
 	var current string
-	err = tx.QueryRowContext(ctx,
-		`SELECT resource FROM objects WHERE user = ? AND kind = ? AND collection_id = ? AND resource = ? FOR UPDATE`,
+	err = h.queryRow(ctx,
+		`SELECT resource FROM objects WHERE `+"`user`"+` = ? AND kind = ? AND collection_id = ? AND resource = ?`+s.lockClause(),
 		user, kind, collID, resource).Scan(&current)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		_, err = tx.ExecContext(ctx,
-			`INSERT INTO objects (user, kind, collection_id, resource, uid, etag, size, mod_time, seq, data)
+		_, err = h.exec(ctx,
+			`INSERT INTO objects (`+"`user`"+`, kind, collection_id, resource, uid, etag, size, mod_time, seq, data)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			user, kind, collID, resource, uid, etag, len(data), mod.UTC(), seq, data)
 		if err != nil {
@@ -385,16 +612,16 @@ func (s *Store) putObject(ctx context.Context, user, kind, collID, resource, uid
 	case err != nil:
 		return err
 	default:
-		_, err = tx.ExecContext(ctx,
+		_, err = h.exec(ctx,
 			`UPDATE objects SET uid = ?, etag = ?, size = ?, mod_time = ?, seq = ?, data = ?
-			 WHERE user = ? AND kind = ? AND collection_id = ? AND resource = ?`,
+			 WHERE `+"`user`"+` = ? AND kind = ? AND collection_id = ? AND resource = ?`,
 			uid, etag, len(data), mod.UTC(), seq, data, user, kind, collID, resource)
 		if err != nil {
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM tombstones WHERE user = ? AND kind = ? AND collection_id = ? AND resource = ?`,
+	if _, err := h.exec(ctx,
+		`DELETE FROM tombstones WHERE `+"`user`"+` = ? AND kind = ? AND collection_id = ? AND resource = ?`,
 		user, kind, collID, resource); err != nil {
 		return err
 	}
@@ -407,9 +634,10 @@ func (s *Store) deleteObject(ctx context.Context, user, kind, collID, resource s
 		return err
 	}
 	defer tx.Rollback()
+	h := s.txh(tx)
 
-	res, err := tx.ExecContext(ctx,
-		`DELETE FROM objects WHERE user = ? AND kind = ? AND collection_id = ? AND resource = ?`,
+	res, err := h.exec(ctx,
+		`DELETE FROM objects WHERE `+"`user`"+` = ? AND kind = ? AND collection_id = ? AND resource = ?`,
 		user, kind, collID, resource)
 	if err != nil {
 		return err
@@ -425,10 +653,18 @@ func (s *Store) deleteObject(ctx context.Context, user, kind, collID, resource s
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx,
-		`REPLACE INTO tombstones (user, kind, collection_id, resource, seq, deleted_at)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
-		user, kind, collID, resource, seq, time.Now().UTC().Truncate(time.Microsecond)); err != nil {
+	deletedAt := time.Now().UTC().Truncate(time.Microsecond)
+	var q string
+	if s.dialect == dialectMySQL {
+		q = `REPLACE INTO tombstones (` + "`user`" + `, kind, collection_id, resource, seq, deleted_at)
+		 VALUES (?, ?, ?, ?, ?, ?)`
+	} else {
+		q = `INSERT INTO tombstones (` + "`user`" + `, kind, collection_id, resource, seq, deleted_at)
+		 VALUES (?, ?, ?, ?, ?, ?)
+		 ON CONFLICT (` + "`user`" + `, kind, collection_id, resource)
+		 DO UPDATE SET seq = excluded.seq, deleted_at = excluded.deleted_at`
+	}
+	if _, err := h.exec(ctx, q, user, kind, collID, resource, seq, deletedAt); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -446,8 +682,8 @@ type deadProp struct {
 }
 
 func (s *Store) getDeadProps(ctx context.Context, user, path string) ([]deadProp, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT ns, name, value FROM dead_properties WHERE user = ? AND path = ?`, user, path)
+	rows, err := s.h().query(ctx,
+		`SELECT ns, name, value FROM dead_properties WHERE `+"`user`"+` = ? AND path = ?`, user, path)
 	if err != nil {
 		return nil, err
 	}
@@ -469,17 +705,23 @@ func (s *Store) setDeadProps(ctx context.Context, user, path string, sets []dead
 		return err
 	}
 	defer tx.Rollback()
+	h := s.txh(tx)
+	var upsert string
+	if s.dialect == dialectMySQL {
+		upsert = `INSERT INTO dead_properties (` + "`user`" + `, path, ns, name, value) VALUES (?, ?, ?, ?, ?)
+		 ON DUPLICATE KEY UPDATE value = VALUES(value)`
+	} else {
+		upsert = `INSERT INTO dead_properties (` + "`user`" + `, path, ns, name, value) VALUES (?, ?, ?, ?, ?)
+		 ON CONFLICT (` + "`user`" + `, path, ns, name) DO UPDATE SET value = excluded.value`
+	}
 	for _, p := range sets {
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO dead_properties (user, path, ns, name, value) VALUES (?, ?, ?, ?, ?)
-			 ON DUPLICATE KEY UPDATE value = VALUES(value)`,
-			user, path, p.Space, p.Local, p.Raw); err != nil {
+		if _, err := h.exec(ctx, upsert, user, path, p.Space, p.Local, p.Raw); err != nil {
 			return err
 		}
 	}
 	for _, k := range removes {
-		if _, err := tx.ExecContext(ctx,
-			`DELETE FROM dead_properties WHERE user = ? AND path = ? AND ns = ? AND name = ?`,
+		if _, err := h.exec(ctx,
+			`DELETE FROM dead_properties WHERE `+"`user`"+` = ? AND path = ? AND ns = ? AND name = ?`,
 			user, path, k.Space, k.Local); err != nil {
 			return err
 		}

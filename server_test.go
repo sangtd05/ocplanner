@@ -1,13 +1,11 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -22,15 +20,7 @@ const testContactVCF = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:card1\r\nFN:Jane Doe\r
 var syncTokenRE = regexp.MustCompile(`<sync-token[^>]*>([^<]+)</sync-token>`)
 
 func TestServerIntegration(t *testing.T) {
-	dsn := os.Getenv("PLANNER_TEST_DSN")
-	if dsn == "" {
-		t.Skip("PLANNER_TEST_DSN not set")
-	}
-	ctx := context.Background()
-	store, err := openStore(ctx, dsn)
-	if err != nil {
-		t.Fatalf("openStore: %v", err)
-	}
+	store := openTestStore(t)
 	defer store.Close()
 
 	ts := httptest.NewServer(newMux(store, &Authenticator{TrustedHeader: "X-Remote-User"}))

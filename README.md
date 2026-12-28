@@ -1,6 +1,6 @@
 # Planner
 
-Planner is a personal calendar and contacts stack: a CalDAV/CardDAV server written in Go backed by MySQL, plus the OpenCloud web extension that talks to it.
+Planner is a personal calendar and contacts stack: a CalDAV/CardDAV server written in Go backed by MySQL, PostgreSQL or SQLite, plus the OpenCloud web extension that talks to it.
 
 ![Screenshot](picture.png)
 
@@ -15,8 +15,11 @@ Planner is a personal calendar and contacts stack: a CalDAV/CardDAV server writt
 
 Configuration is through environment variables:
 
-- `PLANNER_DB` (required) — MySQL URL in the same `mysql://user:password@host:3306/database` form used by the other deployment services, for example `mysql://planner:planner@127.0.0.1:3306/planner`
-- `PLANNER_DSN` — optional raw Go MySQL driver DSN, used when `PLANNER_DB` is not set
+- `PLANNER_DB` (required) — connection URL; the scheme selects the backend:
+  - MySQL / MariaDB: `mysql://user:***@host:3306/database` (same form as the other deployment services)
+  - PostgreSQL: `postgres://user:***@host:5432/database?sslmode=disable`
+  - SQLite: `sqlite:///var/lib/planner/planner.db` (absolute path), `sqlite://./planner.db` (relative), or `sqlite://:memory:`
+- `PLANNER_DSN` — optional raw driver DSN, used when `PLANNER_DB` is not set; the driver is inferred from the value (`postgres://` for PostgreSQL, `sqlite:` / `file:` / `.db` suffix for SQLite, otherwise MySQL)
 - `PLANNER_ADDR` — listen address, default `:5232`
 - `PLANNER_TRUSTED_HEADER` — optional header carrying the authenticated user, for example `X-Remote-User` set by a reverse proxy; leave empty when clients authenticate directly
 - `PLANNER_HTPASSWD` — optional htpasswd file with bcrypt hashes (generate with `htpasswd -Bc users alice`)
@@ -40,10 +43,12 @@ podman compose up -d
 
 `compose.yaml` mounts `./users` into the container; create an htpasswd file there before starting, for example `htpasswd -Bc users alice`. Without `PLANNER_HTPASSWD` or `PLANNER_TRUSTED_HEADER` every request is rejected with 401.
 
-Run tests (needs a reachable MySQL database; the test DSN stays in driver format):
+Run tests against any supported backend with `PLANNER_TEST_DB` (URL form) or `PLANNER_TEST_DSN` (raw driver DSN):
 
 ```
-PLANNER_TEST_DSN='root:root@tcp(127.0.0.1:3306)/planner?parseTime=true&charset=utf8mb4&loc=UTC' go test ./...
+PLANNER_TEST_DB='sqlite:///tmp/planner-test.db' go test ./...
+PLANNER_TEST_DB='postgres://planner:planner@127.0.0.1:5432/planner?sslmode=disable' go test ./...
+PLANNER_TEST_DB='mysql://planner:planner@127.0.0.1:3306/planner' go test ./...
 ```
 
 Build the container image:

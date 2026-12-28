@@ -1,13 +1,11 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -51,15 +49,7 @@ func TestTaskStatusOf(t *testing.T) {
 }
 
 func TestTaskPageIntegration(t *testing.T) {
-	dsn := os.Getenv("PLANNER_TEST_DSN")
-	if dsn == "" {
-		t.Skip("PLANNER_TEST_DSN not set")
-	}
-	ctx := context.Background()
-	store, err := openStore(ctx, dsn)
-	if err != nil {
-		t.Fatalf("openStore: %v", err)
-	}
+	store := openTestStore(t)
 	defer store.Close()
 	ts := httptest.NewServer(newMux(store, &Authenticator{TrustedHeader: "X-Remote-User"}))
 	defer ts.Close()
