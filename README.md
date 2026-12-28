@@ -9,7 +9,7 @@ Planner is a personal calendar and contacts stack: a CalDAV/CardDAV server writt
 - `cmd/planner/` — server entrypoint (configuration, HTTP server lifecycle)
 - `internal/planner/` — CalDAV/CardDAV server, DAV handlers, auth and task query
 - `internal/store/` — database layer and multi-dialect SQL (MySQL, PostgreSQL, SQLite)
-- `ocplanner/` — OpenCloud web extension (Calendar, Contacts, Tasks; Apache-2.0)
+- `ocplanner/` — OpenCloud web extension (Calendar, Contacts, Tasks)
 - `Dockerfile` — server image
 - `compose.yaml` — local server deployment with MySQL
 
@@ -81,4 +81,4 @@ Tags choose what is published:
 
 ## License
 
-The server is distributed under the GNU GPL v3 (see `COPYING.md`). The OpenCloud extension is Apache-2.0 (see `ocplanner/LICENSE`).
+Apache-2.0. See `LICENSE` and `ocplanner/LICENSE`.
