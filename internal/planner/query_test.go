@@ -1,4 +1,4 @@
-package main
+package planner
 
 import (
 	"encoding/xml"
@@ -9,6 +9,8 @@ import (
 	"github.com/emersion/go-vcard"
 	"github.com/emersion/go-webdav/caldav"
 	"github.com/emersion/go-webdav/carddav"
+
+	"github.com/sangtd05/planner/internal/store"
 )
 
 func decodeTestCalendar(t *testing.T, raw string) *ical.Calendar {
@@ -127,7 +129,7 @@ func TestMatchAddressQuery(t *testing.T) {
 }
 
 func TestCheckObjectPreconditions(t *testing.T) {
-	existing := &Object{ETag: "abc"}
+	existing := &store.Object{ETag: "abc"}
 	if checkObjectPreconditions(existing, &caldav.PutCalendarObjectOptions{IfNoneMatch: "*"}) {
 		t.Fatal("If-None-Match * must fail on existing object")
 	}

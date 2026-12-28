@@ -1,4 +1,4 @@
-package main
+package store
 
 import (
 	"errors"
@@ -14,58 +14,58 @@ const (
 	driverSQLite = "sqlite"
 )
 
-type dbConfig struct {
+type Config struct {
 	Driver string
 	DSN    string
 }
 
-// resolveDB reads PLANNER_DB (a URL whose scheme selects the backend:
+// ResolveDB reads PLANNER_DB (a URL whose scheme selects the backend:
 // mysql://, postgres:// or sqlite://) or PLANNER_DSN (driver format).
-func resolveDB() (dbConfig, error) {
+func ResolveDB() (Config, error) {
 	if raw := strings.TrimSpace(os.Getenv("PLANNER_DB")); raw != "" {
-		return parseDBURL(raw)
+		return ParseDBURL(raw)
 	}
 	if dsn := strings.TrimSpace(os.Getenv("PLANNER_DSN")); dsn != "" {
-		return configFromDSN(dsn), nil
+		return ConfigFromDSN(dsn), nil
 	}
-	return dbConfig{}, errors.New("PLANNER_DB is required")
+	return Config{}, errors.New("PLANNER_DB is required")
 }
 
-func parseDBURL(raw string) (dbConfig, error) {
+func ParseDBURL(raw string) (Config, error) {
 	u, err := url.Parse(raw)
 	if err != nil {
-		return dbConfig{}, fmt.Errorf("parse PLANNER_DB: %w", err)
+		return Config{}, fmt.Errorf("parse PLANNER_DB: %w", err)
 	}
 	switch strings.ToLower(u.Scheme) {
 	case "mysql", "mariadb":
 		dsn, err := mysqlURLToDSN(raw)
 		if err != nil {
-			return dbConfig{}, err
+			return Config{}, err
 		}
-		return dbConfig{Driver: driverMySQL, DSN: dsn}, nil
+		return Config{Driver: driverMySQL, DSN: dsn}, nil
 	case "postgres", "postgresql":
 		if u.Host == "" {
-			return dbConfig{}, errors.New("PLANNER_DB: missing host")
+			return Config{}, errors.New("PLANNER_DB: missing host")
 		}
 		if strings.TrimPrefix(u.Path, "/") == "" {
-			return dbConfig{}, errors.New("PLANNER_DB: missing database name")
+			return Config{}, errors.New("PLANNER_DB: missing database name")
 		}
-		return dbConfig{Driver: driverPGX, DSN: raw}, nil
+		return Config{Driver: driverPGX, DSN: raw}, nil
 	case "sqlite", "sqlite3", "file":
 		dsn, err := sqliteURLToDSN(raw)
 		if err != nil {
-			return dbConfig{}, err
+			return Config{}, err
 		}
-		return dbConfig{Driver: driverSQLite, DSN: dsn}, nil
+		return Config{Driver: driverSQLite, DSN: dsn}, nil
 	default:
-		return dbConfig{}, fmt.Errorf("PLANNER_DB: unsupported scheme %q", u.Scheme)
+		return Config{}, fmt.Errorf("PLANNER_DB: unsupported scheme %q", u.Scheme)
 	}
 }
 
-func configFromDSN(dsn string) dbConfig {
+func ConfigFromDSN(dsn string) Config {
 	driver := detectDriver(dsn)
 	if driver != driverSQLite {
-		return dbConfig{Driver: driver, DSN: dsn}
+		return Config{Driver: driver, DSN: dsn}
 	}
 	raw := dsn
 	low := strings.ToLower(dsn)
@@ -75,7 +75,7 @@ func configFromDSN(dsn string) dbConfig {
 	if norm, err := sqliteURLToDSN(raw); err == nil {
 		dsn = norm
 	}
-	return dbConfig{Driver: driver, DSN: dsn}
+	return Config{Driver: driver, DSN: dsn}
 }
 
 func detectDriver(dsn string) string {

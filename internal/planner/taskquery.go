@@ -1,4 +1,4 @@
-package main
+package planner
 
 import (
 	"bytes"
@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/emersion/go-ical"
+
+	"github.com/sangtd05/planner/internal/store"
 )
 
 type taskQueryItem struct {
@@ -85,7 +87,7 @@ func priorityRank(p int) int {
 	return 10
 }
 
-func handleTaskQuery(store *Store, w http.ResponseWriter, r *http.Request) {
+func handleTaskQuery(st *store.Store, w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -116,7 +118,7 @@ func handleTaskQuery(store *Store, w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	colls, err := store.listCollections(r.Context(), user, kindCalendar)
+	colls, err := st.ListCollections(r.Context(), user, store.KindCalendar)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -136,9 +138,9 @@ func handleTaskQuery(store *Store, w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 		}
-		rows, err := store.listObjects(r.Context(), user, kindCalendar, coll.ID)
+		rows, err := st.ListObjects(r.Context(), user, store.KindCalendar, coll.ID)
 		if err != nil {
-			if errors.Is(err, errNotFound) {
+			if errors.Is(err, store.ErrNotFound) {
 				continue
 			}
 			http.Error(w, err.Error(), http.StatusInternalServerError)

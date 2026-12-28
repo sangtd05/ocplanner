@@ -1,4 +1,4 @@
-package main
+package planner
 
 import (
 	"context"
@@ -8,33 +8,35 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/sangtd05/planner/internal/store"
 )
 
-func testDBConfig(t *testing.T) dbConfig {
+func testDBConfig(t *testing.T) store.Config {
 	t.Helper()
 	if raw := strings.TrimSpace(os.Getenv("PLANNER_TEST_DB")); raw != "" {
-		cfg, err := parseDBURL(raw)
+		cfg, err := store.ParseDBURL(raw)
 		if err != nil {
 			t.Fatalf("resolve test database: %v", err)
 		}
 		return cfg
 	}
 	if dsn := strings.TrimSpace(os.Getenv("PLANNER_TEST_DSN")); dsn != "" {
-		return configFromDSN(dsn)
+		return store.ConfigFromDSN(dsn)
 	}
 	t.Skip("PLANNER_TEST_DB and PLANNER_TEST_DSN not set")
-	return dbConfig{}
+	return store.Config{}
 }
 
-func openTestStore(t *testing.T) *Store {
+func openTestStore(t *testing.T) *store.Store {
 	t.Helper()
 	cfg := testDBConfig(t)
-	store, err := openStore(context.Background(), cfg.Driver, cfg.DSN)
+	st, err := store.Open(context.Background(), cfg)
 	if err != nil {
 		t.Fatalf("openStore: %v", err)
 	}
-	t.Cleanup(func() { store.Close() })
-	return store
+	t.Cleanup(func() { st.Close() })
+	return st
 }
 
 func newStringReader(s string) io.Reader { return strings.NewReader(s) }

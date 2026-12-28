@@ -1,4 +1,4 @@
-package main
+package planner
 
 import (
 	"bytes"
@@ -11,12 +11,14 @@ import (
 	"github.com/emersion/go-webdav"
 	"github.com/emersion/go-webdav/caldav"
 	"github.com/emersion/go-webdav/carddav"
+
+	"github.com/sangtd05/planner/internal/store"
 )
 
 const cardPrefix = "/carddav"
 
 type cardBackend struct {
-	store *Store
+	store *store.Store
 }
 
 func parseCardDAVPath(p, user string) (davPath, bool) {
@@ -59,7 +61,7 @@ func (b *cardBackend) AddressBookHomeSetPath(ctx context.Context) (string, error
 	return cardHomePath(user), nil
 }
 
-func (b *cardBackend) addressBookFromCollection(c Collection) carddav.AddressBook {
+func (b *cardBackend) addressBookFromCollection(c store.Collection) carddav.AddressBook {
 	return carddav.AddressBook{
 		Path:        cardCollPath(c.User, c.ID),
 		Name:        c.Name,
@@ -69,7 +71,7 @@ func (b *cardBackend) addressBookFromCollection(c Collection) carddav.AddressBoo
 
 func (b *cardBackend) ListAddressBooks(ctx context.Context) ([]carddav.AddressBook, error) {
 	user := userFromContext(ctx)
-	colls, err := b.store.listCollections(ctx, user, kindAddressbook)
+	colls, err := b.store.ListCollections(ctx, user, store.KindAddressbook)
 	if err != nil {
 		return nil, err
 	}
@@ -84,11 +86,11 @@ func (b *cardBackend) GetAddressBook(ctx context.Context, path string) (*carddav
 	user := userFromContext(ctx)
 	dp, ok := parseCardDAVPath(path, user)
 	if !ok || dp.resource != "" {
-		return nil, webdav.NewHTTPError(404, errNotFound)
+		return nil, webdav.NewHTTPError(404, store.ErrNotFound)
 	}
-	c, err := b.store.getCollection(ctx, user, kindAddressbook, dp.collID)
-	if errors.Is(err, errNotFound) {
-		return nil, webdav.NewHTTPError(404, errNotFound)
+	c, err := b.store.GetCollection(ctx, user, store.KindAddressbook, dp.collID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, webdav.NewHTTPError(404, store.ErrNotFound)
 	}
 	if err != nil {
 		return nil, err
@@ -107,14 +109,14 @@ func (b *cardBackend) CreateAddressBook(ctx context.Context, addressBook *cardda
 	if name == "" {
 		name = dp.collID
 	}
-	err := b.store.createCollection(ctx, Collection{
+	err := b.store.CreateCollection(ctx, store.Collection{
 		User:        user,
-		Kind:        kindAddressbook,
+		Kind:        store.KindAddressbook,
 		ID:          dp.collID,
 		Name:        name,
 		Description: addressBook.Description,
 	})
-	if errors.Is(err, errExists) {
+	if errors.Is(err, store.ErrExists) {
 		return webdav.NewHTTPError(405, err)
 	}
 	return err
@@ -124,16 +126,16 @@ func (b *cardBackend) DeleteAddressBook(ctx context.Context, path string) error 
 	user := userFromContext(ctx)
 	dp, ok := parseCardDAVPath(path, user)
 	if !ok || dp.resource != "" {
-		return webdav.NewHTTPError(404, errNotFound)
+		return webdav.NewHTTPError(404, store.ErrNotFound)
 	}
-	err := b.store.deleteCollection(ctx, user, kindAddressbook, dp.collID)
-	if errors.Is(err, errNotFound) {
-		return webdav.NewHTTPError(404, errNotFound)
+	err := b.store.DeleteCollection(ctx, user, store.KindAddressbook, dp.collID)
+	if errors.Is(err, store.ErrNotFound) {
+		return webdav.NewHTTPError(404, store.ErrNotFound)
 	}
 	return err
 }
 
-func decodeAddressObject(row Object, path string) (*carddav.AddressObject, error) {
+func decodeAddressObject(row store.Object, path string) (*carddav.AddressObject, error) {
 	card, err := vcard.NewDecoder(bytes.NewReader(row.Data)).Decode()
 	if err != nil {
 		return nil, err
@@ -151,11 +153,11 @@ func (b *cardBackend) GetAddressObject(ctx context.Context, path string, req *ca
 	user := userFromContext(ctx)
 	dp, ok := parseCardDAVPath(path, user)
 	if !ok || dp.resource == "" {
-		return nil, webdav.NewHTTPError(404, errNotFound)
+		return nil, webdav.NewHTTPError(404, store.ErrNotFound)
 	}
-	row, err := b.store.getObject(ctx, user, kindAddressbook, dp.collID, dp.resource)
-	if errors.Is(err, errNotFound) {
-		return nil, webdav.NewHTTPError(404, errNotFound)
+	row, err := b.store.GetObject(ctx, user, store.KindAddressbook, dp.collID, dp.resource)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, webdav.NewHTTPError(404, store.ErrNotFound)
 	}
 	if err != nil {
 		return nil, err
@@ -167,15 +169,15 @@ func (b *cardBackend) ListAddressObjects(ctx context.Context, path string, req *
 	user := userFromContext(ctx)
 	dp, ok := parseCardDAVPath(path, user)
 	if !ok || dp.resource != "" {
-		return nil, webdav.NewHTTPError(404, errNotFound)
+		return nil, webdav.NewHTTPError(404, store.ErrNotFound)
 	}
-	if _, err := b.store.getCollection(ctx, user, kindAddressbook, dp.collID); err != nil {
-		if errors.Is(err, errNotFound) {
-			return nil, webdav.NewHTTPError(404, errNotFound)
+	if _, err := b.store.GetCollection(ctx, user, store.KindAddressbook, dp.collID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, webdav.NewHTTPError(404, store.ErrNotFound)
 		}
 		return nil, err
 	}
-	rows, err := b.store.listObjects(ctx, user, kindAddressbook, dp.collID)
+	rows, err := b.store.ListObjects(ctx, user, store.KindAddressbook, dp.collID)
 	if err != nil {
 		return nil, err
 	}
@@ -218,9 +220,9 @@ func (b *cardBackend) PutAddressObject(ctx context.Context, path string, card vc
 	if !ok || dp.resource == "" {
 		return nil, webdav.NewHTTPError(403, errors.New("invalid address object path"))
 	}
-	if _, err := b.store.getCollection(ctx, user, kindAddressbook, dp.collID); err != nil {
-		if errors.Is(err, errNotFound) {
-			return nil, webdav.NewHTTPError(404, errNotFound)
+	if _, err := b.store.GetCollection(ctx, user, store.KindAddressbook, dp.collID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, webdav.NewHTTPError(404, store.ErrNotFound)
 		}
 		return nil, err
 	}
@@ -233,10 +235,10 @@ func (b *cardBackend) PutAddressObject(ctx context.Context, path string, card vc
 	if opts != nil {
 		caldavOpts = &caldav.PutCalendarObjectOptions{IfMatch: opts.IfMatch, IfNoneMatch: opts.IfNoneMatch}
 	}
-	var existing *Object
+	var existing *store.Object
 	var err error
-	existing, err = b.store.getObject(ctx, user, kindAddressbook, dp.collID, dp.resource)
-	if errors.Is(err, errNotFound) {
+	existing, err = b.store.GetObject(ctx, user, store.KindAddressbook, dp.collID, dp.resource)
+	if errors.Is(err, store.ErrNotFound) {
 		existing = nil
 	} else if err != nil {
 		return nil, err
@@ -244,7 +246,7 @@ func (b *cardBackend) PutAddressObject(ctx context.Context, path string, card vc
 	if !checkObjectPreconditions(existing, caldavOpts) {
 		return nil, webdav.NewHTTPError(412, errors.New("precondition failed"))
 	}
-	conflict, err := b.store.uidConflict(ctx, user, kindAddressbook, dp.collID, uid, dp.resource)
+	conflict, err := b.store.UIDConflict(ctx, user, store.KindAddressbook, dp.collID, uid, dp.resource)
 	if err != nil {
 		return nil, err
 	}
@@ -259,9 +261,9 @@ func (b *cardBackend) PutAddressObject(ctx context.Context, path string, card vc
 	data := buf.Bytes()
 	etag := sha256Hex(data)
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	if err := b.store.putObject(ctx, user, kindAddressbook, dp.collID, dp.resource, uid, etag, now, data); err != nil {
-		if errors.Is(err, errNotFound) {
-			return nil, webdav.NewHTTPError(404, errNotFound)
+	if err := b.store.PutObject(ctx, user, store.KindAddressbook, dp.collID, dp.resource, uid, etag, now, data); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, webdav.NewHTTPError(404, store.ErrNotFound)
 		}
 		return nil, err
 	}
@@ -278,11 +280,11 @@ func (b *cardBackend) DeleteAddressObject(ctx context.Context, path string) erro
 	user := userFromContext(ctx)
 	dp, ok := parseCardDAVPath(path, user)
 	if !ok || dp.resource == "" {
-		return webdav.NewHTTPError(404, errNotFound)
+		return webdav.NewHTTPError(404, store.ErrNotFound)
 	}
-	err := b.store.deleteObject(ctx, user, kindAddressbook, dp.collID, dp.resource)
-	if errors.Is(err, errNotFound) {
-		return webdav.NewHTTPError(404, errNotFound)
+	err := b.store.DeleteObject(ctx, user, store.KindAddressbook, dp.collID, dp.resource)
+	if errors.Is(err, store.ErrNotFound) {
+		return webdav.NewHTTPError(404, store.ErrNotFound)
 	}
 	return err
 }

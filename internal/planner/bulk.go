@@ -1,4 +1,4 @@
-package main
+package planner
 
 import (
 	"bytes"
@@ -12,6 +12,8 @@ import (
 	"github.com/emersion/go-ical"
 	"github.com/emersion/go-vcard"
 	"github.com/emersion/go-webdav/caldav"
+
+	"github.com/sangtd05/planner/internal/store"
 )
 
 const bulkImportContentType = "application/vnd.planner.bulk-import+json"
@@ -47,8 +49,8 @@ func (b *calBackend) handleBulkImport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad collection path", http.StatusBadRequest)
 		return
 	}
-	if _, err := b.store.getCollection(r.Context(), user, kindCalendar, dp.collID); err != nil {
-		if errors.Is(err, errNotFound) {
+	if _, err := b.store.GetCollection(r.Context(), user, store.KindCalendar, dp.collID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
 			http.Error(w, "collection not found", http.StatusNotFound)
 			return
 		}
@@ -83,14 +85,14 @@ func (b *calBackend) handleBulkImport(w http.ResponseWriter, r *http.Request) {
 			resp.Failed++
 			continue
 		}
-		if _, err := b.store.getObject(r.Context(), user, kindCalendar, dp.collID, resource); err == nil {
+		if _, err := b.store.GetObject(r.Context(), user, store.KindCalendar, dp.collID, resource); err == nil {
 			resp.Exists++
 			continue
-		} else if !errors.Is(err, errNotFound) {
+		} else if !errors.Is(err, store.ErrNotFound) {
 			resp.Failed++
 			continue
 		}
-		conflict, err := b.store.uidConflict(r.Context(), user, kindCalendar, dp.collID, uid, resource)
+		conflict, err := b.store.UIDConflict(r.Context(), user, store.KindCalendar, dp.collID, uid, resource)
 		if err != nil || conflict {
 			resp.Failed++
 			continue
@@ -102,7 +104,7 @@ func (b *calBackend) handleBulkImport(w http.ResponseWriter, r *http.Request) {
 		}
 		data := buf.Bytes()
 		now := time.Now().UTC().Truncate(time.Microsecond)
-		if err := b.store.putObject(r.Context(), user, kindCalendar, dp.collID, resource, uid, sha256Hex(data), now, data); err != nil {
+		if err := b.store.PutObject(r.Context(), user, store.KindCalendar, dp.collID, resource, uid, sha256Hex(data), now, data); err != nil {
 			resp.Failed++
 			continue
 		}
@@ -118,8 +120,8 @@ func (b *cardBackend) handleBulkImport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad collection path", http.StatusBadRequest)
 		return
 	}
-	if _, err := b.store.getCollection(r.Context(), user, kindAddressbook, dp.collID); err != nil {
-		if errors.Is(err, errNotFound) {
+	if _, err := b.store.GetCollection(r.Context(), user, store.KindAddressbook, dp.collID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
 			http.Error(w, "collection not found", http.StatusNotFound)
 			return
 		}
@@ -154,14 +156,14 @@ func (b *cardBackend) handleBulkImport(w http.ResponseWriter, r *http.Request) {
 			resp.Failed++
 			continue
 		}
-		if _, err := b.store.getObject(r.Context(), user, kindAddressbook, dp.collID, resource); err == nil {
+		if _, err := b.store.GetObject(r.Context(), user, store.KindAddressbook, dp.collID, resource); err == nil {
 			resp.Exists++
 			continue
-		} else if !errors.Is(err, errNotFound) {
+		} else if !errors.Is(err, store.ErrNotFound) {
 			resp.Failed++
 			continue
 		}
-		conflict, err := b.store.uidConflict(r.Context(), user, kindAddressbook, dp.collID, uid, resource)
+		conflict, err := b.store.UIDConflict(r.Context(), user, store.KindAddressbook, dp.collID, uid, resource)
 		if err != nil || conflict {
 			resp.Failed++
 			continue
@@ -173,7 +175,7 @@ func (b *cardBackend) handleBulkImport(w http.ResponseWriter, r *http.Request) {
 		}
 		data := buf.Bytes()
 		now := time.Now().UTC().Truncate(time.Microsecond)
-		if err := b.store.putObject(r.Context(), user, kindAddressbook, dp.collID, resource, uid, sha256Hex(data), now, data); err != nil {
+		if err := b.store.PutObject(r.Context(), user, store.KindAddressbook, dp.collID, resource, uid, sha256Hex(data), now, data); err != nil {
 			resp.Failed++
 			continue
 		}

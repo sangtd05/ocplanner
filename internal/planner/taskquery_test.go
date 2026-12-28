@@ -1,4 +1,4 @@
-package main
+package planner
 
 import (
 	"encoding/json"
@@ -51,7 +51,7 @@ func TestTaskStatusOf(t *testing.T) {
 func TestTaskPageIntegration(t *testing.T) {
 	store := openTestStore(t)
 	defer store.Close()
-	ts := httptest.NewServer(newMux(store, &Authenticator{TrustedHeader: "X-Remote-User"}))
+	ts := httptest.NewServer(NewMux(store, &Authenticator{TrustedHeader: "X-Remote-User"}))
 	defer ts.Close()
 
 	user := fmt.Sprintf("tp%d", time.Now().UnixNano())

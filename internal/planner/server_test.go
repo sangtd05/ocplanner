@@ -1,4 +1,4 @@
-package main
+package planner
 
 import (
 	"encoding/json"
@@ -23,7 +23,7 @@ func TestServerIntegration(t *testing.T) {
 	store := openTestStore(t)
 	defer store.Close()
 
-	ts := httptest.NewServer(newMux(store, &Authenticator{TrustedHeader: "X-Remote-User"}))
+	ts := httptest.NewServer(NewMux(store, &Authenticator{TrustedHeader: "X-Remote-User"}))
 	defer ts.Close()
 
 	user := fmt.Sprintf("ut%d", time.Now().UnixNano())

@@ -55,7 +55,7 @@ jobs:
       - run: go test -race ./...
         env:
           PLANNER_TEST_DB: postgres://planner:planner@127.0.0.1:5432/planner?sslmode=disable
-      - run: go build -o /tmp/planner .
+      - run: go build -o /tmp/planner ./cmd/planner
 
   extension:
     runs-on: ubuntu-latest

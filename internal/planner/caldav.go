@@ -1,4 +1,4 @@
-package main
+package planner
 
 import (
 	"bytes"
@@ -13,6 +13,8 @@ import (
 	"github.com/emersion/go-ical"
 	"github.com/emersion/go-webdav"
 	"github.com/emersion/go-webdav/caldav"
+
+	"github.com/sangtd05/planner/internal/store"
 )
 
 const calPrefix = "/caldav"
@@ -43,7 +45,7 @@ func resourceNameForUID(uid, suffix string) string {
 }
 
 type calBackend struct {
-	store *Store
+	store *store.Store
 }
 
 type davPath struct {
@@ -90,7 +92,7 @@ func (b *calBackend) CalendarHomeSetPath(ctx context.Context) (string, error) {
 	return calHomePath(user), nil
 }
 
-func (b *calBackend) calendarFromCollection(c Collection) caldav.Calendar {
+func (b *calBackend) calendarFromCollection(c store.Collection) caldav.Calendar {
 	return caldav.Calendar{
 		Path:                  calCollPath(c.User, c.ID),
 		Name:                  c.Name,
@@ -102,7 +104,7 @@ func (b *calBackend) calendarFromCollection(c Collection) caldav.Calendar {
 
 func (b *calBackend) ListCalendars(ctx context.Context) ([]caldav.Calendar, error) {
 	user := userFromContext(ctx)
-	colls, err := b.store.listCollections(ctx, user, kindCalendar)
+	colls, err := b.store.ListCollections(ctx, user, store.KindCalendar)
 	if err != nil {
 		return nil, err
 	}
@@ -117,11 +119,11 @@ func (b *calBackend) GetCalendar(ctx context.Context, path string) (*caldav.Cale
 	user := userFromContext(ctx)
 	dp, ok := parseCalDAVPath(path, user)
 	if !ok || dp.resource != "" {
-		return nil, webdav.NewHTTPError(404, errNotFound)
+		return nil, webdav.NewHTTPError(404, store.ErrNotFound)
 	}
-	c, err := b.store.getCollection(ctx, user, kindCalendar, dp.collID)
-	if errors.Is(err, errNotFound) {
-		return nil, webdav.NewHTTPError(404, errNotFound)
+	c, err := b.store.GetCollection(ctx, user, store.KindCalendar, dp.collID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, webdav.NewHTTPError(404, store.ErrNotFound)
 	}
 	if err != nil {
 		return nil, err
@@ -144,22 +146,22 @@ func (b *calBackend) CreateCalendar(ctx context.Context, calendar *caldav.Calend
 	if len(components) == 0 {
 		components = []string{ical.CompEvent, ical.CompToDo}
 	}
-	err := b.store.createCollection(ctx, Collection{
+	err := b.store.CreateCollection(ctx, store.Collection{
 		User:        user,
-		Kind:        kindCalendar,
+		Kind:        store.KindCalendar,
 		ID:          dp.collID,
 		Name:        name,
 		Description: calendar.Description,
 		Color:       calendar.Color,
 		Components:  strings.Join(components, ","),
 	})
-	if errors.Is(err, errExists) {
+	if errors.Is(err, store.ErrExists) {
 		return webdav.NewHTTPError(405, err)
 	}
 	return err
 }
 
-func decodeCalendarObject(row Object, path string) (*caldav.CalendarObject, error) {
+func decodeCalendarObject(row store.Object, path string) (*caldav.CalendarObject, error) {
 	cal, err := ical.NewDecoder(bytes.NewReader(row.Data)).Decode()
 	if err != nil {
 		return nil, err
@@ -177,11 +179,11 @@ func (b *calBackend) GetCalendarObject(ctx context.Context, path string, req *ca
 	user := userFromContext(ctx)
 	dp, ok := parseCalDAVPath(path, user)
 	if !ok || dp.resource == "" {
-		return nil, webdav.NewHTTPError(404, errNotFound)
+		return nil, webdav.NewHTTPError(404, store.ErrNotFound)
 	}
-	row, err := b.store.getObject(ctx, user, kindCalendar, dp.collID, dp.resource)
-	if errors.Is(err, errNotFound) {
-		return nil, webdav.NewHTTPError(404, errNotFound)
+	row, err := b.store.GetObject(ctx, user, store.KindCalendar, dp.collID, dp.resource)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, webdav.NewHTTPError(404, store.ErrNotFound)
 	}
 	if err != nil {
 		return nil, err
@@ -193,15 +195,15 @@ func (b *calBackend) ListCalendarObjects(ctx context.Context, path string, req *
 	user := userFromContext(ctx)
 	dp, ok := parseCalDAVPath(path, user)
 	if !ok || dp.resource != "" {
-		return nil, webdav.NewHTTPError(404, errNotFound)
+		return nil, webdav.NewHTTPError(404, store.ErrNotFound)
 	}
-	if _, err := b.store.getCollection(ctx, user, kindCalendar, dp.collID); err != nil {
-		if errors.Is(err, errNotFound) {
-			return nil, webdav.NewHTTPError(404, errNotFound)
+	if _, err := b.store.GetCollection(ctx, user, store.KindCalendar, dp.collID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, webdav.NewHTTPError(404, store.ErrNotFound)
 		}
 		return nil, err
 	}
-	rows, err := b.store.listObjects(ctx, user, kindCalendar, dp.collID)
+	rows, err := b.store.ListObjects(ctx, user, store.KindCalendar, dp.collID)
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +241,7 @@ func (b *calBackend) QueryCalendarObjects(ctx context.Context, path string, quer
 	return out, nil
 }
 
-func checkObjectPreconditions(existing *Object, opts *caldav.PutCalendarObjectOptions) bool {
+func checkObjectPreconditions(existing *store.Object, opts *caldav.PutCalendarObjectOptions) bool {
 	if opts == nil {
 		return true
 	}
@@ -273,9 +275,9 @@ func (b *calBackend) PutCalendarObject(ctx context.Context, path string, calenda
 	if !ok || dp.resource == "" {
 		return nil, webdav.NewHTTPError(403, errors.New("invalid calendar object path"))
 	}
-	coll, err := b.store.getCollection(ctx, user, kindCalendar, dp.collID)
-	if errors.Is(err, errNotFound) {
-		return nil, webdav.NewHTTPError(404, errNotFound)
+	coll, err := b.store.GetCollection(ctx, user, store.KindCalendar, dp.collID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, webdav.NewHTTPError(404, store.ErrNotFound)
 	}
 	if err != nil {
 		return nil, err
@@ -298,9 +300,9 @@ func (b *calBackend) PutCalendarObject(ctx context.Context, path string, calenda
 		}
 	}
 
-	var existing *Object
-	existing, err = b.store.getObject(ctx, user, kindCalendar, dp.collID, dp.resource)
-	if errors.Is(err, errNotFound) {
+	var existing *store.Object
+	existing, err = b.store.GetObject(ctx, user, store.KindCalendar, dp.collID, dp.resource)
+	if errors.Is(err, store.ErrNotFound) {
 		existing = nil
 	} else if err != nil {
 		return nil, err
@@ -308,7 +310,7 @@ func (b *calBackend) PutCalendarObject(ctx context.Context, path string, calenda
 	if !checkObjectPreconditions(existing, opts) {
 		return nil, webdav.NewHTTPError(412, errors.New("precondition failed"))
 	}
-	conflict, err := b.store.uidConflict(ctx, user, kindCalendar, dp.collID, uid, dp.resource)
+	conflict, err := b.store.UIDConflict(ctx, user, store.KindCalendar, dp.collID, uid, dp.resource)
 	if err != nil {
 		return nil, err
 	}
@@ -323,9 +325,9 @@ func (b *calBackend) PutCalendarObject(ctx context.Context, path string, calenda
 	data := buf.Bytes()
 	etag := sha256Hex(data)
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	if err := b.store.putObject(ctx, user, kindCalendar, dp.collID, dp.resource, uid, etag, now, data); err != nil {
-		if errors.Is(err, errNotFound) {
-			return nil, webdav.NewHTTPError(404, errNotFound)
+	if err := b.store.PutObject(ctx, user, store.KindCalendar, dp.collID, dp.resource, uid, etag, now, data); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, webdav.NewHTTPError(404, store.ErrNotFound)
 		}
 		return nil, err
 	}
@@ -342,18 +344,18 @@ func (b *calBackend) DeleteCalendarObject(ctx context.Context, path string) erro
 	user := userFromContext(ctx)
 	dp, ok := parseCalDAVPath(path, user)
 	if !ok {
-		return webdav.NewHTTPError(404, errNotFound)
+		return webdav.NewHTTPError(404, store.ErrNotFound)
 	}
 	if dp.resource == "" {
-		err := b.store.deleteCollection(ctx, user, kindCalendar, dp.collID)
-		if errors.Is(err, errNotFound) {
-			return webdav.NewHTTPError(404, errNotFound)
+		err := b.store.DeleteCollection(ctx, user, store.KindCalendar, dp.collID)
+		if errors.Is(err, store.ErrNotFound) {
+			return webdav.NewHTTPError(404, store.ErrNotFound)
 		}
 		return err
 	}
-	err := b.store.deleteObject(ctx, user, kindCalendar, dp.collID, dp.resource)
-	if errors.Is(err, errNotFound) {
-		return webdav.NewHTTPError(404, errNotFound)
+	err := b.store.DeleteObject(ctx, user, store.KindCalendar, dp.collID, dp.resource)
+	if errors.Is(err, store.ErrNotFound) {
+		return webdav.NewHTTPError(404, store.ErrNotFound)
 	}
 	return err
 }

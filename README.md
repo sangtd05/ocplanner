@@ -6,7 +6,9 @@ Planner is a personal calendar and contacts stack: a CalDAV/CardDAV server writt
 
 ## Repository layout
 
-- Go server at the repository root (`main.go`, `caldav.go`, `carddav.go`, `db.go`, `props.go`, `sync.go`, `bulk.go`, `query.go`, `auth.go`)
+- `cmd/planner/` — server entrypoint (configuration, HTTP server lifecycle)
+- `internal/planner/` — CalDAV/CardDAV server, DAV handlers, auth and task query
+- `internal/store/` — database layer and multi-dialect SQL (MySQL, PostgreSQL, SQLite)
 - `ocplanner/` — OpenCloud web extension (Calendar, Contacts, Tasks; Apache-2.0)
 - `Dockerfile` — server image
 - `compose.yaml` — local server deployment with MySQL

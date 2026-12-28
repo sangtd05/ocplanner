@@ -1,4 +1,4 @@
-package main
+package store
 
 import (
 	"net/url"
@@ -51,7 +51,7 @@ func TestParseDBURLSchemes(t *testing.T) {
 		{"file:/var/lib/planner.db", driverSQLite, "file:///var/lib/planner.db?"},
 	}
 	for _, tc := range cases {
-		cfg, err := parseDBURL(tc.raw)
+		cfg, err := ParseDBURL(tc.raw)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.raw, err)
 		}
@@ -62,13 +62,13 @@ func TestParseDBURLSchemes(t *testing.T) {
 			t.Fatalf("%s: dsn = %q, want prefix %q", tc.raw, cfg.DSN, tc.wantDSN)
 		}
 	}
-	if _, err := parseDBURL("oracle://u@db/x"); err == nil {
+	if _, err := ParseDBURL("oracle://u@db/x"); err == nil {
 		t.Fatal("unsupported scheme must fail")
 	}
-	if _, err := parseDBURL("postgres://u@db/"); err == nil {
+	if _, err := ParseDBURL("postgres://u@db/"); err == nil {
 		t.Fatal("postgres without database must fail")
 	}
-	if _, err := parseDBURL("sqlite://"); err == nil {
+	if _, err := ParseDBURL("sqlite://"); err == nil {
 		t.Fatal("sqlite without path must fail")
 	}
 }
@@ -128,19 +128,19 @@ func TestDetectDriver(t *testing.T) {
 }
 
 func TestConfigFromDSN(t *testing.T) {
-	cfg := configFromDSN("/var/lib/planner.db")
+	cfg := ConfigFromDSN("/var/lib/planner.db")
 	if cfg.Driver != driverSQLite || !strings.HasPrefix(cfg.DSN, "file:///var/lib/planner.db?") || !strings.Contains(cfg.DSN, "foreign_keys") {
 		t.Fatalf("plain sqlite path config = %+v", cfg)
 	}
-	cfg = configFromDSN("file:/tmp/p.db")
+	cfg = ConfigFromDSN("file:/tmp/p.db")
 	if cfg.Driver != driverSQLite || !strings.Contains(cfg.DSN, "_txlock=immediate") {
 		t.Fatalf("file dsn config = %+v", cfg)
 	}
-	cfg = configFromDSN("root@tcp(db:3306)/planner")
+	cfg = ConfigFromDSN("root@tcp(db:3306)/planner")
 	if cfg.Driver != driverMySQL || cfg.DSN != "root@tcp(db:3306)/planner" {
 		t.Fatalf("mysql dsn config = %+v", cfg)
 	}
-	cfg = configFromDSN("postgres://u@db/planner")
+	cfg = ConfigFromDSN("postgres://u@db/planner")
 	if cfg.Driver != driverPGX || cfg.DSN != "postgres://u@db/planner" {
 		t.Fatalf("postgres dsn config = %+v", cfg)
 	}

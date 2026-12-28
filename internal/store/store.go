@@ -1,4 +1,4 @@
-package main
+package store
 
 import (
 	"context"
@@ -15,12 +15,12 @@ import (
 )
 
 var (
-	errNotFound = errors.New("not found")
-	errExists   = errors.New("already exists")
+	ErrNotFound = errors.New("not found")
+	ErrExists   = errors.New("already exists")
 )
 
-const kindCalendar = "calendar"
-const kindAddressbook = "addressbook"
+const KindCalendar = "calendar"
+const KindAddressbook = "addressbook"
 
 type dialect int
 
@@ -35,9 +35,9 @@ type Store struct {
 	dialect dialect
 }
 
-func openStore(ctx context.Context, driver, dsn string) (*Store, error) {
+func Open(ctx context.Context, cfg Config) (*Store, error) {
 	var d dialect
-	switch driver {
+	switch cfg.Driver {
 	case driverMySQL, "mariadb":
 		d = dialectMySQL
 	case driverPGX, "postgres", "postgresql":
@@ -45,9 +45,9 @@ func openStore(ctx context.Context, driver, dsn string) (*Store, error) {
 	case driverSQLite:
 		d = dialectSQLite
 	default:
-		return nil, fmt.Errorf("open store: unsupported driver %q", driver)
+		return nil, fmt.Errorf("open store: unsupported driver %q", cfg.Driver)
 	}
-	db, err := sql.Open(driver, dsn)
+	db, err := sql.Open(cfg.Driver, cfg.DSN)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +64,7 @@ func openStore(ctx context.Context, driver, dsn string) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{db: db, dialect: d}
-	if err := s.initSchema(ctx); err != nil {
+	if err := s.initSchemaLocked(ctx); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -133,7 +133,28 @@ func rebindPostgres(query string) string {
 	return b.String()
 }
 
-func (s *Store) initSchema(ctx context.Context) error {
+type schemaExec interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func (s *Store) initSchemaLocked(ctx context.Context) error {
+	if s.dialect != dialectPostgres {
+		return s.initSchema(ctx, s.db)
+	}
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, `SELECT pg_advisory_lock(7457001)`); err != nil {
+		return fmt.Errorf("schema lock: %w", err)
+	}
+	defer conn.ExecContext(context.Background(), `SELECT pg_advisory_unlock(7457001)`)
+	return s.initSchema(ctx, conn)
+}
+
+func (s *Store) initSchema(ctx context.Context, ex schemaExec) error {
 	var stmts []string
 	switch s.dialect {
 	case dialectMySQL:
@@ -285,37 +306,37 @@ func (s *Store) initSchema(ctx context.Context) error {
 		}
 	}
 	for _, stmt := range stmts {
-		if _, err := s.db.ExecContext(ctx, stmt); err != nil {
+		if _, err := ex.ExecContext(ctx, stmt); err != nil {
 			return fmt.Errorf("init schema: %w", err)
 		}
 	}
-	if err := s.migrateObjectsSeq(ctx); err != nil {
+	if err := s.migrateObjectsSeq(ctx, ex); err != nil {
 		return err
 	}
 	return nil
 }
 
-func (s *Store) migrateObjectsSeq(ctx context.Context) error {
+func (s *Store) migrateObjectsSeq(ctx context.Context, ex schemaExec) error {
 	switch s.dialect {
 	case dialectMySQL:
-		if _, err := s.db.ExecContext(ctx,
+		if _, err := ex.ExecContext(ctx,
 			`ALTER TABLE objects ADD COLUMN seq BIGINT UNSIGNED NOT NULL DEFAULT 0`); err != nil &&
 			!strings.Contains(err.Error(), "Duplicate column") {
 			return fmt.Errorf("migrate objects.seq: %w", err)
 		}
 	case dialectPostgres:
-		if _, err := s.db.ExecContext(ctx,
+		if _, err := ex.ExecContext(ctx,
 			`ALTER TABLE objects ADD COLUMN IF NOT EXISTS seq BIGINT NOT NULL DEFAULT 0`); err != nil {
 			return fmt.Errorf("migrate objects.seq: %w", err)
 		}
 	case dialectSQLite:
 		var n int
-		if err := s.db.QueryRowContext(ctx,
+		if err := ex.QueryRowContext(ctx,
 			`SELECT count(*) FROM pragma_table_info('objects') WHERE name = 'seq'`).Scan(&n); err != nil {
 			return fmt.Errorf("migrate objects.seq: %w", err)
 		}
 		if n == 0 {
-			if _, err := s.db.ExecContext(ctx,
+			if _, err := ex.ExecContext(ctx,
 				`ALTER TABLE objects ADD COLUMN seq INTEGER NOT NULL DEFAULT 0`); err != nil {
 				return fmt.Errorf("migrate objects.seq: %w", err)
 			}
@@ -354,7 +375,7 @@ func scanCollection(row interface{ Scan(...any) error }) (*Collection, error) {
 	return &c, nil
 }
 
-func (s *Store) listCollections(ctx context.Context, user, kind string) ([]Collection, error) {
+func (s *Store) ListCollections(ctx context.Context, user, kind string) ([]Collection, error) {
 	h := s.h()
 	rows, err := h.query(ctx,
 		`SELECT `+"`user`"+`, kind, id, name, description, color, components, ctag
@@ -374,21 +395,21 @@ func (s *Store) listCollections(ctx context.Context, user, kind string) ([]Colle
 	return out, rows.Err()
 }
 
-func (s *Store) getCollection(ctx context.Context, user, kind, id string) (*Collection, error) {
+func (s *Store) GetCollection(ctx context.Context, user, kind, id string) (*Collection, error) {
 	row := s.h().queryRow(ctx,
 		`SELECT `+"`user`"+`, kind, id, name, description, color, components, ctag
 		 FROM collections WHERE `+"`user`"+` = ? AND kind = ? AND id = ?`, user, kind, id)
 	c, err := scanCollection(row)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, errNotFound
+		return nil, ErrNotFound
 	}
 	return c, err
 }
 
-func (s *Store) createCollection(ctx context.Context, c Collection) error {
-	if _, err := s.getCollection(ctx, c.User, c.Kind, c.ID); err == nil {
-		return errExists
-	} else if !errors.Is(err, errNotFound) {
+func (s *Store) CreateCollection(ctx context.Context, c Collection) error {
+	if _, err := s.GetCollection(ctx, c.User, c.Kind, c.ID); err == nil {
+		return ErrExists
+	} else if !errors.Is(err, ErrNotFound) {
 		return err
 	}
 	_, err := s.h().exec(ctx,
@@ -398,7 +419,7 @@ func (s *Store) createCollection(ctx context.Context, c Collection) error {
 	return err
 }
 
-func (s *Store) updateCollection(ctx context.Context, c Collection) error {
+func (s *Store) UpdateCollection(ctx context.Context, c Collection) error {
 	res, err := s.h().exec(ctx,
 		`UPDATE collections SET name = ?, description = ?, color = ?, components = ?, ctag = ctag + 1
 		 WHERE `+"`user`"+` = ? AND kind = ? AND id = ?`,
@@ -411,12 +432,12 @@ func (s *Store) updateCollection(ctx context.Context, c Collection) error {
 		return err
 	}
 	if n == 0 {
-		return errNotFound
+		return ErrNotFound
 	}
 	return nil
 }
 
-func (s *Store) deleteCollection(ctx context.Context, user, kind, id string) error {
+func (s *Store) DeleteCollection(ctx context.Context, user, kind, id string) error {
 	res, err := s.h().exec(ctx,
 		`DELETE FROM collections WHERE `+"`user`"+` = ? AND kind = ? AND id = ?`, user, kind, id)
 	if err != nil {
@@ -427,7 +448,7 @@ func (s *Store) deleteCollection(ctx context.Context, user, kind, id string) err
 		return err
 	}
 	if n == 0 {
-		return errNotFound
+		return ErrNotFound
 	}
 	return nil
 }
@@ -454,7 +475,7 @@ func scanObject(row interface{ Scan(...any) error }) (*Object, error) {
 	return &o, nil
 }
 
-func (s *Store) listObjects(ctx context.Context, user, kind, collID string) ([]Object, error) {
+func (s *Store) ListObjects(ctx context.Context, user, kind, collID string) ([]Object, error) {
 	rows, err := s.h().query(ctx,
 		`SELECT `+objectColumns+` FROM objects
 		 WHERE `+"`user`"+` = ? AND kind = ? AND collection_id = ? ORDER BY resource`, user, kind, collID)
@@ -473,7 +494,7 @@ func (s *Store) listObjects(ctx context.Context, user, kind, collID string) ([]O
 	return out, rows.Err()
 }
 
-func (s *Store) listObjectsSince(ctx context.Context, user, kind, collID string, since uint64) ([]Object, error) {
+func (s *Store) ListObjectsSince(ctx context.Context, user, kind, collID string, since uint64) ([]Object, error) {
 	rows, err := s.h().query(ctx,
 		`SELECT `+objectColumns+` FROM objects
 		 WHERE `+"`user`"+` = ? AND kind = ? AND collection_id = ? AND seq > ? ORDER BY resource`,
@@ -493,7 +514,7 @@ func (s *Store) listObjectsSince(ctx context.Context, user, kind, collID string,
 	return out, rows.Err()
 }
 
-func (s *Store) listTombstonesSince(ctx context.Context, user, kind, collID string, since uint64) ([]string, error) {
+func (s *Store) ListTombstonesSince(ctx context.Context, user, kind, collID string, since uint64) ([]string, error) {
 	rows, err := s.h().query(ctx,
 		`SELECT resource FROM tombstones
 		 WHERE `+"`user`"+` = ? AND kind = ? AND collection_id = ? AND seq > ? ORDER BY resource`,
@@ -513,14 +534,14 @@ func (s *Store) listTombstonesSince(ctx context.Context, user, kind, collID stri
 	return out, rows.Err()
 }
 
-func (s *Store) getObject(ctx context.Context, user, kind, collID, resource string) (*Object, error) {
+func (s *Store) GetObject(ctx context.Context, user, kind, collID, resource string) (*Object, error) {
 	row := s.h().queryRow(ctx,
 		`SELECT `+objectColumns+` FROM objects
 		 WHERE `+"`user`"+` = ? AND kind = ? AND collection_id = ? AND resource = ?`,
 		user, kind, collID, resource)
 	o, err := scanObject(row)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, errNotFound
+		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
@@ -528,7 +549,7 @@ func (s *Store) getObject(ctx context.Context, user, kind, collID, resource stri
 	return o, nil
 }
 
-func (s *Store) uidConflict(ctx context.Context, user, kind, collID, uid, exceptResource string) (bool, error) {
+func (s *Store) UIDConflict(ctx context.Context, user, kind, collID, uid, exceptResource string) (bool, error) {
 	if uid == "" {
 		return false, nil
 	}
@@ -556,7 +577,7 @@ func (s *Store) nextSeqTx(ctx context.Context, tx *sql.Tx, user, kind, collID st
 	if n, err := res.RowsAffected(); err != nil {
 		return 0, err
 	} else if n == 0 {
-		return 0, errNotFound
+		return 0, ErrNotFound
 	}
 	var seq uint64
 	if err := h.queryRow(ctx,
@@ -574,7 +595,7 @@ func (s *Store) lockClause() string {
 	return " FOR UPDATE"
 }
 
-func (s *Store) putObject(ctx context.Context, user, kind, collID, resource, uid, etag string, mod time.Time, data []byte) error {
+func (s *Store) PutObject(ctx context.Context, user, kind, collID, resource, uid, etag string, mod time.Time, data []byte) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -586,7 +607,7 @@ func (s *Store) putObject(ctx context.Context, user, kind, collID, resource, uid
 	if err := h.queryRow(ctx,
 		`SELECT 1 FROM collections WHERE `+"`user`"+` = ? AND kind = ? AND id = ?`+s.lockClause(),
 		user, kind, collID).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
-		return errNotFound
+		return ErrNotFound
 	} else if err != nil {
 		return err
 	}
@@ -628,7 +649,7 @@ func (s *Store) putObject(ctx context.Context, user, kind, collID, resource, uid
 	return tx.Commit()
 }
 
-func (s *Store) deleteObject(ctx context.Context, user, kind, collID, resource string) error {
+func (s *Store) DeleteObject(ctx context.Context, user, kind, collID, resource string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -647,7 +668,7 @@ func (s *Store) deleteObject(ctx context.Context, user, kind, collID, resource s
 		return err
 	}
 	if n == 0 {
-		return errNotFound
+		return ErrNotFound
 	}
 	seq, err := s.nextSeqTx(ctx, tx, user, kind, collID)
 	if err != nil {
@@ -670,27 +691,27 @@ func (s *Store) deleteObject(ctx context.Context, user, kind, collID, resource s
 	return tx.Commit()
 }
 
-type deadPropKey struct {
+type DeadPropKey struct {
 	Space string
 	Local string
 }
 
-type deadProp struct {
+type DeadProp struct {
 	Space string
 	Local string
 	Raw   string
 }
 
-func (s *Store) getDeadProps(ctx context.Context, user, path string) ([]deadProp, error) {
+func (s *Store) GetDeadProps(ctx context.Context, user, path string) ([]DeadProp, error) {
 	rows, err := s.h().query(ctx,
 		`SELECT ns, name, value FROM dead_properties WHERE `+"`user`"+` = ? AND path = ?`, user, path)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []deadProp
+	var out []DeadProp
 	for rows.Next() {
-		var p deadProp
+		var p DeadProp
 		if err := rows.Scan(&p.Space, &p.Local, &p.Raw); err != nil {
 			return nil, err
 		}
@@ -699,7 +720,7 @@ func (s *Store) getDeadProps(ctx context.Context, user, path string) ([]deadProp
 	return out, rows.Err()
 }
 
-func (s *Store) setDeadProps(ctx context.Context, user, path string, sets []deadProp, removes []deadPropKey) error {
+func (s *Store) SetDeadProps(ctx context.Context, user, path string, sets []DeadProp, removes []DeadPropKey) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

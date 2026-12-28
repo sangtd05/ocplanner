@@ -1,4 +1,4 @@
-package main
+package planner
 
 import (
 	"bytes"
@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/sangtd05/planner/internal/store"
 )
 
 const (
@@ -25,7 +27,7 @@ const (
 )
 
 type davServer struct {
-	store   *Store
+	store   *store.Store
 	kind    string
 	handler http.Handler
 }
@@ -34,7 +36,7 @@ func (d *davServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodPost:
 		if isBulkImport(r) {
-			if d.kind == kindCalendar {
+			if d.kind == store.KindCalendar {
 				(&calBackend{store: d.store}).handleBulkImport(w, r)
 			} else {
 				(&cardBackend{store: d.store}).handleBulkImport(w, r)
@@ -49,7 +51,7 @@ func (d *davServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.handlePropfind(w, r)
 		return
 	case "REPORT":
-		if d.kind == kindCalendar {
+		if d.kind == store.KindCalendar {
 			if exclude := strings.ToUpper(strings.TrimSpace(r.Header.Get("X-Planner-Task-Exclude"))); exclude != "" {
 				r = r.WithContext(context.WithValue(r.Context(), taskExcludeKey, exclude))
 			}
@@ -58,7 +60,7 @@ func (d *davServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "MKCALENDAR":
-		if d.kind == kindCalendar {
+		if d.kind == store.KindCalendar {
 			d.handleMkcalendar(w, r)
 			return
 		}
@@ -70,21 +72,21 @@ func (d *davServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *davServer) parsePath(p, user string) (davPath, bool) {
-	if d.kind == kindCalendar {
+	if d.kind == store.KindCalendar {
 		return parseCalDAVPath(p, user)
 	}
 	return parseCardDAVPath(p, user)
 }
 
 func (d *davServer) principalPath(user string) string {
-	if d.kind == kindCalendar {
+	if d.kind == store.KindCalendar {
 		return calPrincipalPath(user)
 	}
 	return cardPrincipalPath(user)
 }
 
 func (d *davServer) collPath(user, id string) string {
-	if d.kind == kindCalendar {
+	if d.kind == store.KindCalendar {
 		return calCollPath(user, id)
 	}
 	return cardCollPath(user, id)
@@ -209,10 +211,10 @@ func (d *davServer) handleProppatch(w http.ResponseWriter, r *http.Request) {
 	isPrincipal := r.URL.Path == d.principalPath(user)
 	isCollection := isColl && dp.resource == ""
 
-	var coll *Collection
+	var coll *store.Collection
 	if isCollection {
-		coll, err = d.store.getCollection(r.Context(), user, d.kind, dp.collID)
-		if errors.Is(err, errNotFound) {
+		coll, err = d.store.GetCollection(r.Context(), user, d.kind, dp.collID)
+		if errors.Is(err, store.ErrNotFound) {
 			http.Error(w, "collection not found", http.StatusNotFound)
 			return
 		}
@@ -225,8 +227,8 @@ func (d *davServer) handleProppatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var sets []deadProp
-	var removes []deadPropKey
+	var sets []store.DeadProp
+	var removes []store.DeadPropKey
 	var requested []xmlProp
 	collChanged := false
 
@@ -260,13 +262,13 @@ func (d *davServer) handleProppatch(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if remove {
-			removes = append(removes, deadPropKey{Space: prop.XMLName.Space, Local: prop.XMLName.Local})
+			removes = append(removes, store.DeadPropKey{Space: prop.XMLName.Space, Local: prop.XMLName.Local})
 		} else {
 			raw := prop.Inner
 			if raw == "" {
 				raw = escapeXMLText(prop.Value)
 			}
-			sets = append(sets, deadProp{Space: prop.XMLName.Space, Local: prop.XMLName.Local, Raw: raw})
+			sets = append(sets, store.DeadProp{Space: prop.XMLName.Space, Local: prop.XMLName.Local, Raw: raw})
 		}
 	}
 
@@ -282,13 +284,13 @@ func (d *davServer) handleProppatch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if collChanged {
-		if err := d.store.updateCollection(r.Context(), *coll); err != nil {
+		if err := d.store.UpdateCollection(r.Context(), *coll); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 	}
 	if len(sets) > 0 || len(removes) > 0 {
-		if err := d.store.setDeadProps(r.Context(), user, deadPath, sets, removes); err != nil {
+		if err := d.store.SetDeadProps(r.Context(), user, deadPath, sets, removes); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -401,7 +403,7 @@ func (d *davServer) propfindAdditions(r *http.Request, req *xmlPropfindReq) ([]s
 	if !ok {
 		return nil, nil, false
 	}
-	deadProps, err := d.store.getDeadProps(r.Context(), user, deadPath)
+	deadProps, err := d.store.GetDeadProps(r.Context(), user, deadPath)
 	if err != nil {
 		return nil, nil, false
 	}
@@ -410,7 +412,7 @@ func (d *davServer) propfindAdditions(r *http.Request, req *xmlPropfindReq) ([]s
 	addedLocals := map[string]bool{}
 	dp, isColl := d.parsePath(r.URL.Path, user)
 	if isColl && dp.resource == "" {
-		coll, err := d.store.getCollection(r.Context(), user, d.kind, dp.collID)
+		coll, err := d.store.GetCollection(r.Context(), user, d.kind, dp.collID)
 		if err != nil {
 			return nil, nil, false
 		}
@@ -517,7 +519,7 @@ func (d *davServer) handleMkcalendar(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid calendar path", http.StatusForbidden)
 		return
 	}
-	if _, err := d.store.getCollection(r.Context(), user, kindCalendar, dp.collID); err == nil {
+	if _, err := d.store.GetCollection(r.Context(), user, store.KindCalendar, dp.collID); err == nil {
 		http.Error(w, "already exists", http.StatusMethodNotAllowed)
 		return
 	}
@@ -535,9 +537,9 @@ func (d *davServer) handleMkcalendar(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	coll := Collection{
+	coll := store.Collection{
 		User:       user,
-		Kind:       kindCalendar,
+		Kind:       store.KindCalendar,
 		ID:         dp.collID,
 		Name:       dp.collID,
 		Components: "VEVENT,VTODO",
@@ -554,8 +556,8 @@ func (d *davServer) handleMkcalendar(w http.ResponseWriter, r *http.Request) {
 			coll.Description = p.Value
 		}
 	}
-	if err := d.store.createCollection(r.Context(), coll); err != nil {
-		if errors.Is(err, errExists) {
+	if err := d.store.CreateCollection(r.Context(), coll); err != nil {
+		if errors.Is(err, store.ErrExists) {
 			http.Error(w, "already exists", http.StatusMethodNotAllowed)
 			return
 		}
@@ -594,8 +596,8 @@ func (d *davServer) handleMoveCopy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid destination", http.StatusBadRequest)
 		return
 	}
-	srcObj, err := d.store.getObject(r.Context(), user, d.kind, src.collID, src.resource)
-	if errors.Is(err, errNotFound) {
+	srcObj, err := d.store.GetObject(r.Context(), user, d.kind, src.collID, src.resource)
+	if errors.Is(err, store.ErrNotFound) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
@@ -603,33 +605,33 @@ func (d *davServer) handleMoveCopy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if _, err := d.store.getCollection(r.Context(), user, d.kind, dest.collID); err != nil {
-		if errors.Is(err, errNotFound) {
+	if _, err := d.store.GetCollection(r.Context(), user, d.kind, dest.collID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
 			http.Error(w, "destination collection not found", http.StatusConflict)
 			return
 		}
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	_, destErr := d.store.getObject(r.Context(), user, d.kind, dest.collID, dest.resource)
+	_, destErr := d.store.GetObject(r.Context(), user, d.kind, dest.collID, dest.resource)
 	destExists := destErr == nil
 	if destExists && strings.EqualFold(r.Header.Get("Overwrite"), "F") {
 		http.Error(w, "destination exists", http.StatusPreconditionFailed)
 		return
 	}
-	if destErr != nil && !errors.Is(destErr, errNotFound) {
+	if destErr != nil && !errors.Is(destErr, store.ErrNotFound) {
 		http.Error(w, destErr.Error(), http.StatusInternalServerError)
 		return
 	}
 	samePlace := src.collID == dest.collID && src.resource == dest.resource
 	if r.Method == "MOVE" && !samePlace {
-		if err := d.store.deleteObject(r.Context(), user, d.kind, src.collID, src.resource); err != nil && !errors.Is(err, errNotFound) {
+		if err := d.store.DeleteObject(r.Context(), user, d.kind, src.collID, src.resource); err != nil && !errors.Is(err, store.ErrNotFound) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 	}
 	if !samePlace {
-		conflict, err := d.store.uidConflict(r.Context(), user, d.kind, dest.collID, srcObj.UID, dest.resource)
+		conflict, err := d.store.UIDConflict(r.Context(), user, d.kind, dest.collID, srcObj.UID, dest.resource)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -639,7 +641,7 @@ func (d *davServer) handleMoveCopy(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		now := time.Now().UTC().Truncate(time.Microsecond)
-		if err := d.store.putObject(r.Context(), user, d.kind, dest.collID, dest.resource, srcObj.UID, srcObj.ETag, now, srcObj.Data); err != nil {
+		if err := d.store.PutObject(r.Context(), user, d.kind, dest.collID, dest.resource, srcObj.UID, srcObj.ETag, now, srcObj.Data); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}

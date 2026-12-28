@@ -1,4 +1,4 @@
-package main
+package planner
 
 import (
 	"bytes"
@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/sangtd05/planner/internal/store"
 )
 
 func syncToken(kind, user, collID string, seq uint64) string {
@@ -53,8 +55,8 @@ func (d *davServer) handleSyncReport(w http.ResponseWriter, r *http.Request) boo
 		http.Error(w, "invalid collection path", http.StatusForbidden)
 		return true
 	}
-	coll, err := d.store.getCollection(r.Context(), user, d.kind, dp.collID)
-	if errors.Is(err, errNotFound) {
+	coll, err := d.store.GetCollection(r.Context(), user, d.kind, dp.collID)
+	if errors.Is(err, store.ErrNotFound) {
 		http.Error(w, "collection not found", http.StatusNotFound)
 		return true
 	}
@@ -90,14 +92,14 @@ func (d *davServer) handleSyncReport(w http.ResponseWriter, r *http.Request) boo
 		since = n
 	}
 
-	var objects []Object
+	var objects []store.Object
 	var tombstones []string
 	if initial {
-		objects, err = d.store.listObjects(r.Context(), user, d.kind, dp.collID)
+		objects, err = d.store.ListObjects(r.Context(), user, d.kind, dp.collID)
 	} else {
-		objects, err = d.store.listObjectsSince(r.Context(), user, d.kind, dp.collID, since)
+		objects, err = d.store.ListObjectsSince(r.Context(), user, d.kind, dp.collID, since)
 		if err == nil {
-			tombstones, err = d.store.listTombstonesSince(r.Context(), user, d.kind, dp.collID, since)
+			tombstones, err = d.store.ListTombstonesSince(r.Context(), user, d.kind, dp.collID, since)
 		}
 	}
 	if err != nil {
@@ -125,10 +127,10 @@ func (d *davServer) handleSyncReport(w http.ResponseWriter, r *http.Request) boo
 		if wanted["getetag"] {
 			b.WriteString(`<getetag xmlns="DAV:">` + escapeXMLText(`"`+obj.ETag+`"`) + `</getetag>`)
 		}
-		if d.kind == kindCalendar && wanted["calendar-data"] {
+		if d.kind == store.KindCalendar && wanted["calendar-data"] {
 			b.WriteString(`<calendar-data xmlns="` + nsCalDAV + `">` + escapeXMLText(string(obj.Data)) + `</calendar-data>`)
 		}
-		if d.kind == kindAddressbook && wanted["address-data"] {
+		if d.kind == store.KindAddressbook && wanted["address-data"] {
 			b.WriteString(`<address-data xmlns="` + nsCardDAV + `">` + escapeXMLText(string(obj.Data)) + `</address-data>`)
 		}
 		if wanted["getcontentlength"] {
@@ -139,7 +141,7 @@ func (d *davServer) handleSyncReport(w http.ResponseWriter, r *http.Request) boo
 		}
 		if wanted["getcontenttype"] {
 			ct := "text/calendar"
-			if d.kind == kindAddressbook {
+			if d.kind == store.KindAddressbook {
 				ct = "text/vcard"
 			}
 			b.WriteString(`<getcontenttype xmlns="DAV:">` + ct + `</getcontenttype>`)
