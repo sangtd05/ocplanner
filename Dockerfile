@@ -7,7 +7,7 @@ COPY cmd ./cmd
 COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/planner ./cmd/planner
 
-FROM alpine:3.22
+FROM alpine:3.25
 
 RUN addgroup -g 1000 planner \
     && adduser -u 1000 -D -H -h /var/lib/planner -G planner planner \
