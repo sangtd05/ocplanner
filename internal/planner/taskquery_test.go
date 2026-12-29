@@ -136,4 +136,16 @@ func TestTaskPageIntegration(t *testing.T) {
 	if strings.Contains(body, "SUMMARY:Done") || !strings.Contains(body, "SUMMARY:Open") {
 		t.Fatalf("report exclude status should keep only open tasks: %s", body)
 	}
+
+	allBody := `<?xml version="1.0"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"/></c:filter></c:calendar-query>`
+	code, body = req("REPORT", calPath, allBody, map[string]string{
+		"Content-Type": "application/xml; charset=utf-8",
+		"Depth":        "1",
+	})
+	if code != 207 {
+		t.Fatalf("report all components: %d %s", code, body)
+	}
+	if !strings.Contains(body, "SUMMARY:Done") || !strings.Contains(body, "SUMMARY:Open") {
+		t.Fatalf("report without component filter should return every task: %s", body)
+	}
 }

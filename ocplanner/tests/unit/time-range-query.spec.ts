@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { buildCalendarQueryBody } from '../../src/composables/useCalendarService'
+import {
+  buildAllComponentsQueryBody,
+  buildCalendarQueryBody
+} from '../../src/composables/useCalendarService'
 
 describe('buildCalendarQueryBody', () => {
   it('omits time-range when no range is given (full fetch)', () => {
@@ -25,5 +28,15 @@ describe('buildCalendarQueryBody', () => {
     })
     expect(body).toContain('start="20260718T093005Z"')
     expect(body).toContain('end="20261231T235959Z"')
+  })
+})
+
+describe('buildAllComponentsQueryBody', () => {
+  it('asks for the whole collection with no component filter', () => {
+    const body = buildAllComponentsQueryBody()
+    expect(body).toContain('<c:comp-filter name="VCALENDAR"/>')
+    expect(body).not.toContain('VEVENT')
+    expect(body).not.toContain('VTODO')
+    expect(body).toContain('<c:calendar-data/>')
   })
 })

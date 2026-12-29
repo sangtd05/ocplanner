@@ -81,7 +81,7 @@ const props = defineProps<{
 const { $gettext } = useGettext()
 const { showMessage, showErrorMessage } = useMessages()
 const { ensureReady } = useDAVClient()
-const { calendars, fetchCalendars, fetchEvents } = useCalendarService()
+const { calendars, fetchCalendars, fetchRawIcs, error: calendarError } = useCalendarService()
 const { prepareImport } = useImport()
 
 const selectedCalendarUrl = ref<string>('')
@@ -122,8 +122,13 @@ async function exportCalendar() {
     showErrorMessage({ title: $gettext('Calendar service not available') })
     return
   }
-  const events = await fetchEvents(cal.url)
-  const raws = events.filter((e) => e.rawIcs).map((e) => e.rawIcs!)
+  const raws = await fetchRawIcs(cal.url)
+  if (calendarError.value) {
+    showErrorMessage({
+      title: $gettext('The request to the calendar server failed. Please try again.')
+    })
+    return
+  }
   if (raws.length === 0) {
     showMessage({ title: $gettext('Nothing to export') })
     return

@@ -92,6 +92,18 @@ func TestMatchCalendarQueryTimeRange(t *testing.T) {
 	}
 }
 
+func TestMatchCalendarQueryAllComponents(t *testing.T) {
+	filter := caldav.CompFilter{Name: "VCALENDAR"}
+	for _, raw := range []string{
+		"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:e\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20261227T090000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+		"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VTODO\r\nUID:t\r\nDTSTAMP:20260101T000000Z\r\nEND:VTODO\r\nEND:VCALENDAR\r\n",
+	} {
+		if cal := decodeTestCalendar(t, raw); !matchCalendarQuery(cal, &filter) {
+			t.Fatalf("bare VCALENDAR filter must match every component: %s", raw)
+		}
+	}
+}
+
 func TestMatchCalendarQueryRecurring(t *testing.T) {
 	raw := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\n" +
 		"BEGIN:VEVENT\r\nUID:r\r\nDTSTAMP:20200101T000000Z\r\nDTSTART:20200101T090000Z\r\nDTEND:20200101T100000Z\r\nRRULE:FREQ=YEARLY\r\nSUMMARY:Recurring\r\nEND:VEVENT\r\n" +

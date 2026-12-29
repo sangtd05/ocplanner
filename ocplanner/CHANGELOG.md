@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-29
+
+### Fixed
+
+- Exporting a calendar as `.ics` now includes its tasks and works for task-only calendars instead of reporting "Nothing to export".
+
 ## [1.11.0] - 2026-12-29
 
 ### Added

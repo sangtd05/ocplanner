@@ -95,6 +95,24 @@ export function buildCalendarQueryBody(range?: TimeRange): string {
 </c:calendar-query>`
 }
 
+/**
+ * REPORT body with no component filter: every resource of the collection,
+ * events and tasks alike. Used by export, where a VEVENT filter would drop
+ * the VTODOs of a task-only calendar.
+ */
+export function buildAllComponentsQueryBody(): string {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+  <d:prop>
+    <d:getetag/>
+    <c:calendar-data/>
+  </d:prop>
+  <c:filter>
+    <c:comp-filter name="VCALENDAR"/>
+  </c:filter>
+</c:calendar-query>`
+}
+
 async function calendarQuery(calendarUrl: string, range?: TimeRange): Promise<string> {
   const body = buildCalendarQueryBody(range)
 
@@ -241,6 +259,38 @@ export function useCalendarService() {
 
       events.value = parsed
       return parsed
+    } catch (err) {
+      error.value = err instanceof Error ? err.message : String(err)
+      return []
+    } finally {
+      endOperation()
+    }
+  }
+
+  async function fetchRawIcs(calendarUrl: string): Promise<string[]> {
+    beginOperation()
+    try {
+      if (!(await ensureReady('calendar'))) throw new Error('DAV server not reachable')
+      const resp = await davFetch(calendarUrl, {
+        method: 'REPORT',
+        headers: {
+          'Content-Type': 'application/xml; charset=utf-8',
+          Depth: '1'
+        },
+        body: buildAllComponentsQueryBody()
+      })
+      if (!resp.ok && resp.status !== 207) {
+        throw new Error(`REPORT calendar-query failed: ${resp.status}`)
+      }
+      const responses = parseMultistatus(await resp.text())
+      const raws: string[] = []
+      for (const r of responses) {
+        if (r.href === calendarUrl || r.href.endsWith('/')) continue
+        if (!r.href.endsWith('.ics')) continue
+        const data = davPropData(r.el, 'calendar-data')
+        if (data) raws.push(data)
+      }
+      return raws
     } catch (err) {
       error.value = err instanceof Error ? err.message : String(err)
       return []
@@ -426,6 +476,7 @@ export function useCalendarService() {
     error,
     fetchCalendars,
     fetchEvents,
+    fetchRawIcs,
     createEvent,
     importEventIcs,
     importEventsBulk,
