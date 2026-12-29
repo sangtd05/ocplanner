@@ -105,7 +105,7 @@ jobs:
             ocplanner/release/release-note.md
           if-no-files-found: error
       - name: Publish GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: OpenCloud Planner ${{ env.VERSION }}
           body_path: ocplanner/release/release-note.md
